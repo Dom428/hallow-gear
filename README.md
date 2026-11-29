@@ -1,4 +1,4 @@
-﻿# Hallow Gear
+# Hallow Gear
 
 **Battery, charging and wired / wireless for your Logitech gear and your Bluetooth devices - read-only.**
 
@@ -11,6 +11,8 @@ from the game, or a Windows notification anyway - with its own sound settings fo
 middle of a game, it still shows every paired device at once and remembers your gear between restarts (1.3.1). It **only
 reads**: it can't change a single setting on your gear. Light and dark mode. Its notifications show **the device's own icon** - a
 mouse, a headset, earbuds, a controller - in red when the battery is low and in green when it's charging or full.
+
+**New in 1.4.1:** fixes the version number the update check compares against, so Gear 1.4 no longer keeps offering itself as an update.
 
 **New in 1.4:** a cleaner, calmer look matching Hallow Hub 2.28 - text tabs on top, calm cards without outlines, the battery as a
 slim bar with the charging state beside the name, quiet choice chips in Settings, a calmer pop-up, slim scroll bars and a slim status
