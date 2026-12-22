@@ -18,6 +18,7 @@ namespace HallowGear
     public class BatteryReading
     {
         public int? Percent; public bool Charging, Full, External, Estimated; public string Level; public string Source; public int? Millivolts;
+        public bool LevelOnly;   // 1.5: only a percentage (a Bluetooth Battery Level notification) - the charging state shown stays as it is
         public override string ToString() { return (Percent.HasValue ? Percent + "%" : "?%") + (Estimated ? " (est.)" : "") + (Charging ? " charging" : "") + (Full ? " full" : "") + (External ? " ext-power" : "") + " [" + Source + "]"; }
     }
 

@@ -22,6 +22,7 @@ namespace HallowGear
         public int? Battery; public bool Charging, Full, External, Wired, Connected = true, Asleep, HasBattery = true, Estimated, Paused;
         public DateTime? Updated;
         public bool Bluetooth; public DateTime? LastSeen;   // 1.1: a card from Windows' Bluetooth devices (not HID++); when it was last connected
+        public bool PowerKnown;   // 1.5: a Bluetooth device whose Battery Level Status (0x2BED) told charging / not charging / full
         // 1.3.1: LastKnown = the battery / state shown are remembered from earlier (devices.json), not fresh; Waiting = paired (the receiver says so)
         // but nothing heard yet while a game runs; SlotKey = "receiverPid:slot"; Provisional = named by the receiver, not by the device itself yet
         public bool LastKnown, Waiting, Provisional; public string SlotKey;
@@ -44,7 +45,17 @@ namespace HallowGear
         {
             get
             {
-                if (Bluetooth) return State == "not-connected" ? "Not connected" : State == "asleep" ? "Asleep" : "Connected \u00B7 Bluetooth";
+                if (Bluetooth)
+                {
+                    switch (State)
+                    {
+                        case "not-connected": return "Not connected";
+                        case "asleep": return "Asleep";
+                        case "full": return "Fully charged \u00B7 Bluetooth";          // 1.5: only from Battery Level Status (0x2BED)
+                        case "charging": return "Charging \u00B7 Bluetooth";
+                    }
+                    return PowerKnown ? "Not charging \u00B7 Bluetooth" : "Connected \u00B7 Bluetooth";
+                }
                 switch (State)
                 {
                     case "not-connected": return "Not connected";
@@ -61,7 +72,8 @@ namespace HallowGear
         {
             if (b == null) return;
             if (b.Percent.HasValue) Battery = b.Percent;
-            Charging = b.Charging; Full = b.Full; External = b.External; Estimated = b.Estimated; Source = b.Source; Updated = now; HasBattery = true; Asleep = false; Connected = true;
+            if (!b.LevelOnly || !PowerKnown) { Charging = b.Charging; Full = b.Full; External = b.External; Source = b.Source; }   // 1.5: a percentage alone keeps the 0x2BED state
+            Estimated = b.Estimated; Updated = now; HasBattery = true; Asleep = false; Connected = true;
             LastKnown = false; Waiting = false;
             if (Bluetooth) LastSeen = now;
         }

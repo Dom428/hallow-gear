@@ -30,7 +30,7 @@ namespace HallowGear.Tests
             {
                 try { Building(); Parsing(); AllowList(); NoOtherWrites(); FakeMouse(); A50(); Merge(); States(); Alerts(); GameHold(); HistoryTests(); LookTests(); SettingsTests(); }
                 catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
-                try { MoreLogitech(); BtParsing(); BtKinds(); BtCards(); BtAlerts(); }
+                try { MoreLogitech(); BtParsing(); BtKinds(); BtCards(); BtAlerts(); BtStatusTests(); }   // 1.5: BtStatusTests.cs
                 catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
                 try { IconTests(); ToastXmlTests(); ShortcutTests(); RouteTests(); }   // 1.2 (NotifyTests.cs)
                 catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }

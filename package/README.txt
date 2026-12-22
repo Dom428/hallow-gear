@@ -40,6 +40,12 @@ GOOD TO KNOW
 - Not supported: other brands' 2.4 GHz dongles (Razer, SteelSeries, Corsair...), the A50 Gen 4
   and the A50 X.
 
+WHAT'S NEW IN 1.5
+- Charging state for some Bluetooth devices: a Bluetooth LE device that reports Battery Level
+  Status (0x2BED) shows charging, not charging or fully charged on its card, like wired gear.
+  Only some devices report it - most don't, and their cards stay as before. Gear only reads
+  it (nothing is written, subscribed to, paired or connected).
+
 WHAT'S NEW IN 1.4
 - A cleaner, calmer look matching Hallow Hub: text tabs on top, calm cards without outlines,
   the battery as a slim bar with the charging state next to the name, quiet choice chips in
@@ -97,7 +103,8 @@ WHAT'S NEW IN 1.1
   headsets, controllers, keyboards, mice) gets a card with its battery, connected / not
   connected and when it was last seen. Read from what Windows already knows, at most every
   5 minutes and never during a game; nothing is paired, connected or changed. Charging isn't
-  shown for Bluetooth devices (they don't report it). Low battery alerts work the same way.
+  shown for most Bluetooth devices (they don't report it; since 1.5 the few LE devices with
+  Battery Level Status do show it). Low battery alerts work the same way.
 - Settings > Bluetooth devices: switch it off, hide a device, or turn its alerts off.
 - Other Logitech devices: a wireless keyboard or a second mouse on any LIGHTSPEED, Unifying
   or Bolt receiver slot, and Logitech devices on their own cable or on Bluetooth, get cards too.

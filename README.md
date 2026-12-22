@@ -12,6 +12,18 @@ middle of a game, it still shows every paired device at once and remembers your 
 reads**: it can't change a single setting on your gear. Light and dark mode. Its notifications show **the device's own icon** - a
 mouse, a headset, earbuds, a controller - in red when the battery is low and in green when it's charging or full.
 
+## What's new in 1.5
+
+**Charging state for some Bluetooth devices.** A Bluetooth LE device that reports the newer **Battery Level Status**
+characteristic (0x2BED, part of the standard Battery Service) now shows **charging**, **not charging** or **fully charged** on its
+card - with the green bolt, the same way wired gear already does - and gets the "charging started" / "fully charged" alerts.
+**Only some devices report it**: most Bluetooth earbuds, headsets and controllers don't, and neither does any device whose battery
+Windows keeps itself (classic Bluetooth and many LE devices). Those cards stay exactly as before: the battery, no charging state.
+Gear only **reads** that value, the same way it already reads the Battery Level, on its normal Bluetooth pass (every 5 minutes, only
+while the device is connected, never during a game) - nothing is subscribed to, written, paired or connected.
+
+![A Bluetooth controller charging (made-up data)](docs/devices-bluetooth.png)
+
 **New in 1.4.1:** fixes the version number the update check compares against, so Gear 1.4 no longer keeps offering itself as an update.
 
 **New in 1.4:** a cleaner, calmer look matching Hallow Hub 2.28 - text tabs on top, calm cards without outlines, the battery as a
@@ -39,7 +51,7 @@ even a Bluetooth notification switch - so updating firmware stays with Logitech'
 | **Logitech device on its USB cable or on Bluetooth** | "Wired (charging)", or its battery over Bluetooth | A device plugged in by cable also shows up as its own Logitech USB device; one connected straight over Bluetooth shows up as a Bluetooth HID device. Hallow Gear asks either the same reads (device index 0xFF); a cable is merged with the receiver's card. |
 | **ASTRO A50 (Gen 5)** headset | Battery %, docked (= charging) / full | The base station (USB `046d:0b1c`, interface 8, vendor page 0xFF32) answers a **battery GET** (command 0x06, no payload). This protocol is **reverse-engineered by the open-source [HeadsetControl](https://github.com/Sapd/HeadsetControl) project** (`lib/devices/logitech_astro_a50.hpp`), not published by Logitech. |
 | **Wired keyboard** (G713) | Present, wired | It has no battery; its name comes from the device. |
-| **Bluetooth devices** (1.1) | Name, kind (earbuds, headset, controller, keyboard, mouse, other), battery %, connected / not connected, last seen | **Classic Bluetooth** (earbuds, headsets): the battery Windows already keeps on the device - the property `DEVPKEY_Bluetooth_Battery` `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`, read with SetupAPI. **Bluetooth LE** with the standard **Battery Service (0x180F / Battery Level 0x2A19)** when Windows has no battery property for it: Windows' Bluetooth API (WinRT `Windows.Devices.Bluetooth`). The kind comes from the device's class (classic) or appearance (LE), and the name tells earbuds from headphones. |
+| **Bluetooth devices** (1.1) | Name, kind (earbuds, headset, controller, keyboard, mouse, other), battery %, connected / not connected, last seen; charging / not charging / full only for LE devices with Battery Level Status (1.5) | **Classic Bluetooth** (earbuds, headsets): the battery Windows already keeps on the device - the property `DEVPKEY_Bluetooth_Battery` `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`, read with SetupAPI. **Bluetooth LE** with the standard **Battery Service (0x180F / Battery Level 0x2A19)** when Windows has no battery property for it: Windows' Bluetooth API (WinRT `Windows.Devices.Bluetooth`). 1.5: on those LE devices the **Battery Level Status (0x2BED)** characteristic of the same service is read too, when the device has it and is connected. The kind comes from the device's class (classic) or appearance (LE), and the name tells earbuds from headphones. |
 
 **What it can't tell you (honestly):**
 - **A50:** whether the headset itself is switched on - HeadsetControl documents no "headset connected" read, so the card shows what
@@ -50,8 +62,11 @@ even a Bluetooth notification switch - so updating firmware stays with Logitech'
   *estimated*. An asleep mouse can't be read: the card keeps the last value and says "Asleep".
 - Wired vs wireless for the mouse is seen when it's plugged in (its own USB device appears). Whether it's charging on the cable comes
   from the mouse's own report. Not yet checked on real hardware: the mouse on its cable (it was wireless during the probe).
-- **Bluetooth:** charging is **never shown** - neither Windows' battery property nor the LE Battery Level reports it, and Hallow Gear
-  doesn't guess. A device that's paired but not connected shows the last battery Windows heard and when it was last seen. Only
+- **Bluetooth:** charging is shown **only for LE devices that report Battery Level Status (0x2BED)** (1.5) - neither Windows'
+  battery property nor the LE Battery Level reports it, and Hallow Gear doesn't guess. For those few devices: charging = the
+  device says "charging"; fully charged = it says "float charging", or external power is connected, it isn't charging and the
+  battery is at 100%; otherwise not charging. A device that says its charge state is unknown, or that it has no battery, shows no
+  charging state. A device that's paired but not connected shows the last battery Windows heard and when it was last seen. Only
   **paired** devices are looked at; a live read happens only while a device is connected (otherwise Windows' cached value), so
   nothing is ever connected or paired and no prompt can appear. Battery notifications are only **listened to**: Hallow Gear doesn't
   write the notification switch (the CCCD) itself, because that's a write to the device - it hears the notifications the device
@@ -82,7 +97,8 @@ battery to read.
   / `HidD_SetOutputReport` aren't used at all.
 - **Bluetooth (1.1) writes nothing at all.** Device properties are read with SetupAPI's *get* functions only
   (`SetupDiGetClassDevs`, `SetupDiEnumDeviceInfo`, `SetupDiGetDeviceInstanceId`, `SetupDiGetDeviceProperty`); the only WinRT calls are
-  find / open-by-id / get services / get characteristics / read value / listen for value changes. The tests scan the compiled code
+  find / open-by-id / get services / get characteristics / read value / listen for value changes. 1.5's Battery Level Status
+  (0x2BED) uses the same get characteristics / read value calls and is never even listened to. The tests scan the compiled code
   for every WinRT call and every SetupAPI / CfgMgr / Bluetooth API import: no `WriteValue`, no `WriteClientCharacteristicConfigurationDescriptor`,
   no pairing, no `MaintainConnection`, no `OpenAsync`, no `SetupDiSet*` / `CM_Set*` / `Bluetooth*` API can be called.
 - No driver, no third-party library: Windows' own HID APIs (SetupDi, CreateFile, HidD_*, overlapped ReadFile / WriteFile) and
@@ -117,7 +133,7 @@ G HUB's local websocket (undocumented) - it doesn't need to.
 ## Alerts
 
 - **Low battery** at 20% and **very low** at 10% (both configurable), once per discharge each (charging re-arms them; for a
-  Bluetooth device, which doesn't report charging, the battery climbing 10 points re-arms them). The same rules for every device.
+  Bluetooth device that doesn't report charging - most of them - the battery climbing 10 points re-arms them). The same rules for every device.
 - **Charging started** and **fully charged**; **switched to wired / wireless** (off by default).
 - **With the device's icon (1.2).** Real Windows notifications with the icon of the device they're about: mouse, headset, keyboard,
   earbuds, controller or other - **red** with a low-battery mark when it's low or very low, **green** with a bolt when it's charging or
@@ -211,7 +227,7 @@ battery state machine and alert rules (once per discharge, the game hold), histo
 a test copy with made-up gear. 1.1 adds a fake receiver with a keyboard and a second mouse on other slots plus a Logitech mouse on
 Bluetooth (through the real reading code), Bluetooth battery / property / address parsing, device kinds, Bluetooth alerts, hide /
 alerts-off / the switch, a scan of the compiled code for every WinRT and SetupAPI call, and Hallow Overlay 1.22's own status reader
-run over Gear's status.json. 1.2.2 adds the pipe `refresh` (started, refused when too soon, refused during a game with nothing read) and opaque Bluetooth ids (no address anywhere in status.json). 1.3 adds the game routes for every alert type x game / no game x one / two monitors x single-monitor fallback, per-device overrides, the monitor without the game on made-up layouts (side by side, left of the main one, three screens, the chosen one unplugged - never the game's), the pop-up's window styles on a hidden window that is never shown, sound choice -> toast XML, the chime's volume in its samples, no focus or volume API in the compiled code, the routes over the pipe and a `--snap` of the settings page and the pop-up. 1.3.1 adds the receiver allow-list (every HID++ 1.0 sub id x register), pairing info / names / the 0x41 notification parsed from fixture bytes, a fake LIGHTSPEED receiver started "during a game" with nothing remembered (the mouse gets its card from receiver-only reads; the gentle read is exactly 2 messages and happens once; a receiver that doesn't tell its pairings), the schedule on a made-up clock (once in a game with "once", never with "never", every 5 min with "5min", 1.0's schedule out of games unchanged), devices.json, which code builds each kind of request, and a test copy started during a game over the pipe. `tests\GearTests.exe unit` / `pipe` runs one suite. No test opens a real device, shows a window or plays a sound.
+run over Gear's status.json. 1.2.2 adds the pipe `refresh` (started, refused when too soon, refused during a game with nothing read) and opaque Bluetooth ids (no address anywhere in status.json). 1.3 adds the game routes for every alert type x game / no game x one / two monitors x single-monitor fallback, per-device overrides, the monitor without the game on made-up layouts (side by side, left of the main one, three screens, the chosen one unplugged - never the game's), the pop-up's window styles on a hidden window that is never shown, sound choice -> toast XML, the chime's volume in its samples, no focus or volume API in the compiled code, the routes over the pipe and a `--snap` of the settings page and the pop-up. 1.3.1 adds the receiver allow-list (every HID++ 1.0 sub id x register), pairing info / names / the 0x41 notification parsed from fixture bytes, a fake LIGHTSPEED receiver started "during a game" with nothing remembered (the mouse gets its card from receiver-only reads; the gentle read is exactly 2 messages and happens once; a receiver that doesn't tell its pairings), the schedule on a made-up clock (once in a game with "once", never with "never", every 5 min with "5min", 1.0's schedule out of games unchanged), devices.json, which code builds each kind of request, and a test copy started during a game over the pipe. 1.5 adds Battery Level Status (0x2BED) parsed from made-up bytes (charging, not charging, float = full, external power at 100% = full, unknown / no battery, the optional identifier / level fields, short and cut-off values, every flags byte x power states x lengths 0-7), the Bluetooth card and alerts it gives, and a percent-only notification keeping the state. `tests\GearTests.exe unit` / `pipe` runs one suite. No test opens a real device, shows a window or plays a sound.
 `HallowGear.exe --snap <folder>` renders every page off-screen with made-up gear, dark and light. `HallowGear.exe --probe <log>` is
 a one-shot read-only probe of the real gear and the paired Bluetooth devices (names and battery; nothing kept listening; it refuses
 while a game runs). `HallowGear.exe --probe-game <log>` (1.3.1) does exactly what a fresh Gear does when it starts during a game,

@@ -11,7 +11,11 @@
 //     Gear never writes the subscription descriptor (CCCD) itself, because that is a write to the device: it hears the notifications
 //     the device already sends (Windows subscribes to the battery of most LE devices).
 // The tests scan the compiled code: the only Windows.* (WinRT) calls are on a fixed read list, and no SetupDi / CM_ "set" function is
-// imported. Charging isn't reported by either source, so Hallow Gear never shows it for Bluetooth devices.
+// imported. Charging isn't reported by either source.
+// 1.5: an LE device whose Battery Service also has the newer Battery Level Status characteristic (0x2BED) gets charging / not charging /
+// fully charged on its card: that characteristic is READ (ReadValueAsync, the same path as Battery Level) on every Bluetooth pass -
+// never subscribed to, no descriptor written. Its bytes are parsed by BtStatus (pure, tested with made-up bytes). Devices without it
+// (most of them, and every device whose battery Windows already keeps) stay as before: no charging shown.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -32,7 +36,57 @@ namespace HallowGear
     {
         public string Address, Name, Kind, Source; public bool Le, Classic, Connected; public uint? Cod; public ushort? Appearance;
         public int? Battery; public DateTime? LastSeen; public bool CanNotify;
-        public override string ToString() { return (Name ?? "?") + " [" + (Le ? "LE" : "") + (Classic ? "classic" : "") + "] " + (Kind ?? "?") + " " + (Connected ? "connected" : "not connected") + " battery " + (Battery.HasValue ? Battery + "%" : "-") + (Source != null ? " (" + Source + ")" : ""); }
+        public BtPower Power;   // 1.5: what Battery Level Status (0x2BED) said, or null (the device doesn't have it / it wasn't read)
+        public override string ToString() { return (Name ?? "?") + " [" + (Le ? "LE" : "") + (Classic ? "classic" : "") + "] " + (Kind ?? "?") + " " + (Connected ? "connected" : "not connected") + " battery " + (Battery.HasValue ? Battery + "%" : "-") + (Power != null ? " " + Power : "") + (Source != null ? " (" + Source + ")" : ""); }
+    }
+
+    // 1.5: what one Battery Level Status value says. Known = the charge state is known (charging / not charging / full can be shown)
+    public class BtPower
+    {
+        public bool Known, Charging, Full, External, BatteryPresent; public int? Level;
+        public string Word { get { return !Known ? "unknown" : Full ? "full" : Charging ? "charging" : "not-charging"; } }
+        public override string ToString() { return "power " + Word + (External ? " ext-power" : "") + (Level.HasValue ? " " + Level + "%" : ""); }
+    }
+
+    // 1.5: Battery Level Status (0x2BED), Bluetooth SIG Battery Service 1.1 - pure parsing, no Bluetooth here:
+    //   byte 0      Flags: bit 0 Identifier present, bit 1 Battery Level present, bit 2 Additional Status present (bits 3-7 RFU, ignored)
+    //   bytes 1-2   Power State (uint16, little-endian):
+    //                 bit 0      Battery Present (0 = no battery)
+    //                 bits 1-2   Wired External Power Source Connected     (0 no, 1 yes, 2 unknown, 3 RFU)
+    //                 bits 3-4   Wireless External Power Source Connected  (same)
+    //                 bits 5-6   Battery Charge State (0 unknown, 1 charging, 2 discharging: active, 3 discharging: inactive)
+    //                 bits 7-8   Battery Charge Level (0 unknown, 1 good, 2 low, 3 critical) - not used, the percent is
+    //                 bits 9-11  Charging Type (0 unknown / not charging, 1 constant current, 2 constant voltage, 3 trickle, 4 float, 5-7 RFU)
+    //                 bits 12-14 Charging Fault Reason; bit 15 RFU
+    //   then, when flagged: Identifier (uint16), Battery Level (uint8, 0..100), Additional Status (uint8)
+    // Shown: charging = charge state "charging" (not float); full = "float" charging (the battery is full and only topped up), or
+    // external power connected, not charging and the level at 100%; otherwise not charging. Unknown charge state or no battery = not
+    // known (the card stays as before 1.5). Short or odd values are safe: fewer than 3 bytes = null; a flagged field that's cut off is
+    // just missing; a level above 100 is ignored.
+    public static class BtStatus
+    {
+        public static readonly Guid Characteristic = new Guid("00002bed-0000-1000-8000-00805f9b34fb");
+        public const string SourceText = "Battery Level Status (0x2BED)";
+
+        public static BtPower Parse(byte[] v) { return Parse(v, null); }
+        // level = the Battery Level (0x2A19) read alongside, used when the status itself carries none
+        public static BtPower Parse(byte[] v, int? level)
+        {
+            if (v == null || v.Length < 3) return null;
+            int flags = v[0], ps = v[1] | (v[2] << 8), at = 3;
+            var p = new BtPower { BatteryPresent = (ps & 1) != 0 };
+            int wired = (ps >> 1) & 3, wireless = (ps >> 3) & 3, charge = (ps >> 5) & 3, type = (ps >> 9) & 7;
+            p.External = wired == 1 || wireless == 1;
+            bool cut = false;
+            if ((flags & 1) != 0) { if (v.Length >= at + 2) at += 2; else cut = true; }
+            if ((flags & 2) != 0 && !cut && v.Length >= at + 1 && v[at] <= 100) p.Level = v[at];
+            if (!p.BatteryPresent || charge == 0) return p;
+            int? pct = p.Level ?? (level.HasValue && level.Value >= 0 && level.Value <= 100 ? level : null);
+            p.Known = true;
+            if (charge == 1) { if (type == 4) p.Full = true; else p.Charging = true; }
+            else if (p.External && pct.HasValue && pct.Value >= 100) p.Full = true;
+            return p;
+        }
     }
 
     public static class BtProto
@@ -130,6 +184,8 @@ namespace HallowGear
                 int n; if (p.Length > 2 && int.TryParse(p[2], out n) && n >= 0 && n <= 100) rPct = n;
                 DateTime t; if (p.Length > 3 && DateTime.TryParse(p[3], out t)) rSeen = t;
             }
+            var power = e.Connected && e.Power != null ? e.Power : null;   // 1.5: a status heard earlier means nothing while it's away
+            if (!e.Battery.HasValue && power != null && power.Level.HasValue) { e = e.MemberwiseCloneEntry(); e.Battery = power.Level; e.Source = BtStatus.SourceText; }
             if (!e.Battery.HasValue && remembered == null) return null;
             var name = !string.IsNullOrWhiteSpace(e.Name) ? e.Name.Trim() : rName ?? "Bluetooth device";
             var kind = e.Kind ?? rKind ?? Refine("other", name);
@@ -139,6 +195,7 @@ namespace HallowGear
             if (e.Connected && e.Battery.HasValue) d.Updated = now; else d.Updated = d.LastSeen;
             if (!e.Connected) d.Note = d.Battery.HasValue ? "Not connected right now - the battery is the last one Windows heard." : "Not connected right now.";
             else if (!e.Battery.HasValue) d.Note = "Connected, but it hasn't told Windows its battery yet.";
+            if (power != null && power.Known) { d.PowerKnown = true; d.Charging = power.Charging; d.Full = power.Full; d.External = power.External; }
             return d;
         }
         public static string Remember(GearDevice d)
@@ -225,7 +282,8 @@ namespace HallowGear
     {
         public event Action<string, BatteryReading> Heard;
         readonly List<string> log = new List<string>(); public List<string> Log { get { return log; } }
-        class Sub { public BluetoothLEDevice Dev; public GattCharacteristic Ch; public TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs> H; }
+        class Sub { public BluetoothLEDevice Dev; public GattCharacteristic Ch, Status; public TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs> H; }
+        readonly HashSet<string> statusAsked = new HashSet<string>();   // 1.5: devices whose Battery Service was looked through once (uncached) for 0x2BED
         readonly Dictionary<string, Sub> subs = new Dictionary<string, Sub>();
         public bool Listen = true;   // --probe: false (nothing is held after the pass)
         void L(string m) { lock (log) { log.Add(DateTime.Now.ToString("HH:mm:ss") + " bluetooth: " + m); if (log.Count > 200) log.RemoveAt(0); } }
@@ -293,7 +351,7 @@ namespace HallowGear
                     e.Le = true; if (!string.IsNullOrWhiteSpace(dev.Name)) e.Name = dev.Name;
                     e.Appearance = dev.Appearance.RawValue; e.Connected = dev.ConnectionStatus == BluetoothConnectionStatus.Connected;
                     if (e.Battery.HasValue && e.Source == BtProto.WindowsSource) continue;   // Windows already knows it: no GATT at all
-                    if (subs.ContainsKey(addr) && e.Connected) { ReadLevel(e, subs[addr].Ch, true); continue; }   // already listening: read through the held one
+                    if (subs.ContainsKey(addr) && e.Connected) { ReadLevel(e, subs[addr].Ch, true); if (subs[addr].Status != null) ReadStatus(e, subs[addr].Status); continue; }   // already listening: read through the held one
                     keep = Gatt(dev, e, addr);
                 }
                 catch (Exception x) { L("LE " + di.Name + ": " + x.Message); }
@@ -315,16 +373,18 @@ namespace HallowGear
                 if (cr.Status != GattCommunicationStatus.Success || cr.Characteristics.Count == 0) continue;
                 var ch = cr.Characteristics[0];
                 ReadLevel(e, ch, live);
+                var st = live ? StatusOf(svc, addr) : null;   // 1.5: the charging state, only while connected (a cached one would be old news)
+                if (st != null) ReadStatus(e, st);
                 e.CanNotify = (ch.CharacteristicProperties & GattCharacteristicProperties.Notify) != 0;
                 if (live && e.CanNotify && Listen && !subs.ContainsKey(addr))
                 {
                     var key = BtProto.Key(addr);
                     TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs> h = (s, a) =>
                     {
-                        try { var p = BtProto.Level(Bytes(a.CharacteristicValue)); var cb = Heard; if (p.HasValue && cb != null) cb(key, new BatteryReading { Percent = p, Source = BtProto.GattSource }); } catch { }
+                        try { var p = BtProto.Level(Bytes(a.CharacteristicValue)); var cb = Heard; if (p.HasValue && cb != null) cb(key, new BatteryReading { Percent = p, Source = BtProto.GattSource, LevelOnly = true }); } catch { }
                     };
                     ch.ValueChanged += h;   // listening only - no descriptor (CCCD) is written
-                    subs[addr] = new Sub { Dev = dev, Ch = ch, H = h };
+                    subs[addr] = new Sub { Dev = dev, Ch = ch, Status = st, H = h };
                     return true;
                 }
                 return false;
@@ -336,6 +396,32 @@ namespace HallowGear
             var rr = Wait(ch.ReadValueAsync(live ? BluetoothCacheMode.Uncached : BluetoothCacheMode.Cached));
             if (rr.Status != GattCommunicationStatus.Success) { L((e.Name ?? e.Address) + ": battery read " + rr.Status); return; }
             var p = BtProto.Level(Bytes(rr.Value)); if (p.HasValue) { e.Battery = p; e.Source = BtProto.GattSource + (live ? "" : ", cached by Windows"); }
+        }
+        // 1.5: the Battery Level Status characteristic (0x2BED) of this Battery Service, if it has one that can be read. Windows' cache
+        // first; an uncached look (service discovery - still only reads) at most once per device per session
+        GattCharacteristic StatusOf(GattDeviceService svc, string addr)
+        {
+            try
+            {
+                var cr = Wait(svc.GetCharacteristicsForUuidAsync(BtStatus.Characteristic, BluetoothCacheMode.Cached));
+                if ((cr.Status != GattCommunicationStatus.Success || cr.Characteristics.Count == 0) && statusAsked.Add(addr)) cr = Wait(svc.GetCharacteristicsForUuidAsync(BtStatus.Characteristic, BluetoothCacheMode.Uncached));
+                if (cr.Status != GattCommunicationStatus.Success || cr.Characteristics.Count == 0) return null;
+                var ch = cr.Characteristics[0];
+                return (ch.CharacteristicProperties & GattCharacteristicProperties.Read) != 0 ? ch : null;
+            }
+            catch (Exception x) { L("battery status lookup: " + x.Message); return null; }
+        }
+        // 1.5: READ Battery Level Status (live - the device is connected). Never subscribed to, nothing written
+        void ReadStatus(BtEntry e, GattCharacteristic ch)
+        {
+            try
+            {
+                var rr = Wait(ch.ReadValueAsync(BluetoothCacheMode.Uncached));
+                if (rr.Status != GattCommunicationStatus.Success) { L((e.Name ?? e.Address) + ": battery status read " + rr.Status); return; }
+                var p = BtStatus.Parse(Bytes(rr.Value), e.Battery); e.Power = p;
+                if (p != null && p.Known) e.Source = (e.Source ?? BtProto.GattSource) + " + " + BtStatus.SourceText;
+            }
+            catch (Exception x) { L((e.Name ?? e.Address) + ": battery status " + x.Message); }
         }
         void Drop(string addr)
         {
@@ -364,9 +450,9 @@ namespace HallowGear
             foreach (var e in Entries) e.Kind = e.Appearance.HasValue ? BtProto.KindFromAppearance(e.Appearance.Value, e.Name) : BtProto.KindFromCod(e.Cod.Value, e.Name);
         }
         public List<BtEntry> Read() { Reads++; return Entries.Select(e => (BtEntry)e.MemberwiseCloneEntry()).ToList(); }
-        public void Hear(string key, int pct) { var h = Heard; if (h != null) h(key, new BatteryReading { Percent = pct, Source = BtProto.GattSource }); }
+        public void Hear(string key, int pct) { var h = Heard; if (h != null) h(key, new BatteryReading { Percent = pct, Source = BtProto.GattSource, LevelOnly = true }); }
         public void Stop() { }
         public void Dispose() { }
     }
-    static class BtEntryExt { public static BtEntry MemberwiseCloneEntry(this BtEntry e) { return new BtEntry { Address = e.Address, Name = e.Name, Kind = e.Kind, Source = e.Source, Le = e.Le, Classic = e.Classic, Connected = e.Connected, Cod = e.Cod, Appearance = e.Appearance, Battery = e.Battery, LastSeen = e.LastSeen, CanNotify = e.CanNotify }; } }
+    static class BtEntryExt { public static BtEntry MemberwiseCloneEntry(this BtEntry e) { return new BtEntry { Address = e.Address, Name = e.Name, Kind = e.Kind, Source = e.Source, Le = e.Le, Classic = e.Classic, Connected = e.Connected, Cod = e.Cod, Appearance = e.Appearance, Battery = e.Battery, LastSeen = e.LastSeen, CanNotify = e.CanNotify, Power = e.Power }; } }
 }

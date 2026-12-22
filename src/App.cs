@@ -21,14 +21,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyTitle("Hallow Gear")]
 [assembly: AssemblyProduct("Hallow Gear")]
 [assembly: AssemblyDescription("Battery and charging of your Logitech gear and Bluetooth devices")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace HallowGear
 {
     public static class Program
     {
-        public const string Version = "1.4.1";
+        public const string Version = "1.5";
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
 
         [STAThread]
@@ -151,6 +151,11 @@ namespace HallowGear
             // 1.4: the narrowest window (MinWidth): tabs, cards and settings rows must still fit
             foreach (var page in new[] { "devices", "settings" }) { w.Show(page); Snap.Save(w, F(page + "-narrow"), w.MinWidth, 0); }
             Toasts.SavePng(PopupSample(), F("popup"), 2);
+            // 1.5: the Bluetooth LE controller reports Battery Level Status (0x2BED): charging on its cable at 45%
+            var fb = (FakeBtSource)c.Bt;
+            fb.Entries[1].Power = BtStatus.Parse(new byte[] { 0x02, 0x23, 0x02, 45 }); fb.Entries[1].Source = BtProto.GattSource + " + " + BtStatus.SourceText;
+            c.ReadNow(false, false, false, true); w.Show("devices"); Snap.Save(w, F("devices-bluetooth"), 940, 0);
+            fb.Reset(); c.ReadNow(false, false, false, true);
             // the mouse on its cable and charging, the headset low and undocked, a game running with the held alert
             fake.Devices[0].Wired = true; fake.Devices[0].Charging = true; fake.Devices[0].Battery = 71; fake.Devices[0].External = true; fake.Devices[0].Via = "USB cable + LIGHTSPEED receiver";
             fake.Devices[1].Full = false; fake.Devices[1].External = false; fake.Devices[1].Battery = 9;

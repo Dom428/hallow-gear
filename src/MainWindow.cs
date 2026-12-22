@@ -431,7 +431,7 @@ namespace HallowGear
         {
             var S = c.S; var items = new List<UIElement>();
             items.Add(Ui.Switch("Bluetooth devices (the battery Windows knows for earbuds, headsets, controllers...)", S.Bluetooth, v => { c.SetBluetooth(v); BuildPage(); }));
-            items.Add(Ui.Muted("Read from what Windows already knows, at most every 5 minutes and never during a game. Nothing is paired, connected or changed. Charging isn't shown: Bluetooth batteries don't report it.", 11.5, 6));
+            items.Add(Ui.Muted("Read from what Windows already knows, at most every 5 minutes and never during a game. Nothing is paired, connected or changed. Charging is shown only for the few devices that report it (Battery Level Status).", 11.5, 6));
             var bt = c.Devices.Where(d => d.Bluetooth).ToList();
             if (S.Bluetooth && bt.Count == 0) items.Add(Ui.Muted("No paired Bluetooth device has reported a battery to Windows yet.", 11.5, 0));
             foreach (var d in bt)
@@ -484,7 +484,7 @@ namespace HallowGear
                 "Earbuds, headsets, controllers, keyboards and mice paired with Windows: the battery Windows already knows (the one Settings > Bluetooth shows), or the standard Battery Service of a Bluetooth LE device.",
                 "Only devices that are already paired. A live read only while a device is connected; otherwise Windows' last value - so nothing is ever connected or paired, and no prompt can appear.",
                 "Battery notifications a device sends by itself are heard; Hallow Gear never writes anything to the device (not even the notification switch).",
-                "Charging isn't shown: Bluetooth batteries don't report it. Each device can be hidden or have its alerts switched off in Settings." }));
+                "Charging, not charging and fully charged are shown for the few Bluetooth LE devices that report it (the Battery Level Status characteristic, 0x2BED - only read); most don't, and then charging isn't shown. Each device can be hidden or have its alerts switched off in Settings." }));
             sp.Children.Add(Item("circle-question", "Not supported", new[] {
                 "Other brands' 2.4 GHz dongles (Razer, SteelSeries, Corsair...) - each has its own protocol.",
                 "ASTRO A50 Gen 4 and A50 X - different USB ids and protocols.",
