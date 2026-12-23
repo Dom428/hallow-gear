@@ -4,7 +4,7 @@
 
 Part of the Hallow family of Windows apps. Hallow Gear shows a card for each piece of gear - a LIGHTSPEED mouse, an ASTRO A50
 headset, a Logitech keyboard, and (new in 1.1) Bluetooth earbuds, headsets and controllers - with its battery, whether it's charging,
-full, on battery, wired or wireless, asleep or not connected, when it was last read or seen, and a 24-hour sparkline. It warns you
+full, on battery, wired or wireless, asleep or not connected, when it was last read or seen, a 24-hour sparkline and (1.6) a week of history with the time left. It warns you
 when a battery gets low (once per discharge), when charging starts and when it's full. While you game, **you choose** what each alert
 does: wait until you're done, a quiet line in Hallow Overlay, Gear's own small pop-up **on another monitor** that never takes focus
 from the game, or a Windows notification anyway - with its own sound settings for in and out of games (new in 1.3). Started in the
@@ -12,7 +12,36 @@ middle of a game, it still shows every paired device at once and remembers your 
 reads**: it can't change a single setting on your gear. Light and dark mode. Its notifications show **the device's own icon** - a
 mouse, a headset, earbuds, a controller - in red when the battery is low and in green when it's charging or full.
 
-## What's new in 1.5
+## What's new in 1.6
+
+**How long it lasts, and a week of history.**
+- **Time left.** Each card says how long the battery should last at the rate it has been dropping - "About 6 h left at this
+  rate" - and, while it charges, **"Full in ~40 min"**. It comes from Gear's own battery history (the current discharge or
+  charge only, at least 30 min / 10 min of it), so it's an estimate that changes with how you use the device; hover it to see the
+  rate. A low-battery alert says it too ("... About 40 min left at this rate."). No estimate when there isn't enough history yet.
+- **Battery history, a day or a week.** "History" on a card (or **H** for every card) opens a graph of the last day or the last
+  week: on battery in lilac, charging in green, gaps where Gear wasn't running, the device's "low at" as a dashed line, and a line
+  of facts (lowest, how often it was charged, how fast it drains on battery). Hover the graph for a reading. The history is kept
+  for **7 days** (was 24 h) in the same small `history.json`, capped at 2000 points per device and 24 devices; a charging mark is
+  added to each point (`[time, percent, 1]`) in a way Gear 1.5 still reads.
+- **Low-battery alerts per device.** Settings > Per device > **Low at**: a level of its own for each device (10-50%, or the
+  general one) - say 40% for the mouse you can't be without mid-game, 15% for the earbuds. Still once per discharge, and still
+  quiet during games the way While I'm gaming says.
+- **A tray icon per device (optional).** Settings > Per device > **Tray icon** gives a device its own icon next to the clock: its
+  level as a number over a small battery, green / amber / red by its own low level, grey when it's away; the tooltip has the time
+  left. Click it to open Gear on that device; right-click to hide it. The main Hallow Gear icon stays as it was.
+- **Keys:** F5 reads every device now, Ctrl+1 / 2 / 3 switch tabs, H opens or closes every device's history, Esc closes them.
+- For Hallow Remote / Hub, status.json **only gains fields**: per device `lowAt`, `veryLowAt`, `ownLowAt`, `timeLeftMinutes`,
+  `fullInMinutes`, `estimate` (the text) and `trayIcon`; at the top `historyDays` (7). Nothing renamed or removed; the top-level
+  `lowAt` is still the general level and `low` now lists each device by its own level.
+
+Still read-only: the estimate and the graph come from readings Gear already takes - nothing new is asked of any device.
+
+![The history of a day and of a week (made-up data)](docs/devices-history.png)
+
+![The tray icons on a dark and a light taskbar (made-up levels)](docs/tray-icons.png)
+
+## New in 1.5
 
 **Charging state for some Bluetooth devices.** A Bluetooth LE device that reports the newer **Battery Level Status**
 characteristic (0x2BED, part of the standard Battery Service) now shows **charging**, **not charging** or **fully charged** on its

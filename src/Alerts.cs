@@ -1,4 +1,4 @@
-﻿// Hallow Gear - the battery alert rules and the 24-hour history.
+﻿// Hallow Gear - the battery alert rules and the battery history (7 days since 1.6).
 //   low (Low1, default 20%) and very low (Low2, default 10%): once per discharge each (charging re-arms them; so does the level
 //   climbing 10 points above a threshold, e.g. a fresh battery); charging started; fully charged; wired <-> wireless (off by default).
 //   While a game runs nothing pops up: alerts are held and shown after the game; a low battery goes to Hallow Overlay as a quiet line.
@@ -20,6 +20,8 @@ namespace HallowGear
     {
         public bool Low = true, Charging = true, Full = true, Wired; public int Low1 = 20, Low2 = 10;
         public static AlertRules From(GearSettings s) { return new AlertRules { Low = s.AlertLow, Charging = s.AlertCharging, Full = s.AlertFull, Wired = s.AlertWired, Low1 = s.Low1, Low2 = s.Low2 }; }
+        // 1.6: a device with its own "low at" (Settings > Per device); its "very low" stays the general one, or 5 points under its own low if that is lower
+        public static AlertRules For(GearSettings s, string key) { var r = From(s); r.Low1 = s.LowAt(key); r.Low2 = s.VeryLowAt(key); return r; }
     }
 
     public class BatteryAlerts
@@ -27,6 +29,7 @@ namespace HallowGear
         class St { public bool Known, Charging, Full, Wired; public HashSet<int> Fired = new HashSet<int>(); }
         readonly Dictionary<string, St> st = new Dictionary<string, St>();
         public static string Word(GearDevice d) { return BtProto.Word(d.Kind); }   // Headset, Mouse, Keyboard, Earbuds, Controller, Device
+        public void Rearm(string key) { St s; if (key != null && st.TryGetValue(key, out s)) s.Fired.Clear(); }   // 1.6: its "low at" changed
 
         public List<GearAlert> Update(GearDevice d, AlertRules r, DateTime now)
         {
@@ -111,26 +114,45 @@ namespace HallowGear
         }
     }
 
-    // the last 24 hours of each device's battery: a point when it changes, and at least every 10 minutes; %APPDATA%\HallowGear\history.json
+    // each device's battery: a point when it changes, and at least every 10 minutes; %APPDATA%\HallowGear\history.json
+    // 1.6: kept for 7 days (was 24 h), with a charging mark ([time, percent, 1]; an older Gear reads the first two and ignores it), and capped
+    // so the file stays small: at most 2000 points per device (the oldest go first) and 24 devices (the one heard from longest ago goes)
     public class History
     {
-        public class Pt { public DateTime T; public int P; }
+        public const int KeepDays = 7, MaxPoints = 2000, MaxDevices = 24;
+        public class Pt { public DateTime T; public int P; public bool C; }
         public readonly Dictionary<string, List<Pt>> Points = new Dictionary<string, List<Pt>>();
         public bool Dirty;
-        public void Add(string key, int pct, DateTime t)
+        public void Add(string key, int pct, DateTime t, bool charging = false)
         {
             List<Pt> l; if (!Points.TryGetValue(key, out l)) Points[key] = l = new List<Pt>();
             var last = l.LastOrDefault();
-            if (last != null && last.P == pct && (t - last.T).TotalMinutes < 10) return;
+            if (last != null && last.P == pct && last.C == charging && (t - last.T).TotalMinutes < 10) return;
             if (last != null && t < last.T) return;
-            l.Add(new Pt { T = t, P = pct }); Dirty = true;
-            Trim(t);
+            l.Add(new Pt { T = t, P = Math.Max(0, Math.Min(100, pct)), C = charging }); Dirty = true;
+            if (l.Count > MaxPoints) l.RemoveRange(0, l.Count - MaxPoints);
+            // only this device's list is trimmed here (cheap: the list is in time order); the device cap only when a new device came
+            int old = 0; while (old < l.Count && (t - l[old].T).TotalDays > KeepDays) old++; if (old > 0) l.RemoveRange(0, old);
+            if (Points.Count > MaxDevices) foreach (var k in Points.Where(kv => kv.Key != key).OrderByDescending(kv => kv.Value.Count > 0 ? kv.Value[kv.Value.Count - 1].T : DateTime.MinValue).Skip(MaxDevices - 1).Select(kv => kv.Key).ToList()) Points.Remove(k);
         }
-        public void Trim(DateTime now) { foreach (var l in Points.Values) l.RemoveAll(p => (now - p.T).TotalHours > 24); }
+        public void Trim(DateTime now)
+        {
+            foreach (var l in Points.Values) { l.RemoveAll(p => (now - p.T).TotalDays > KeepDays); if (l.Count > MaxPoints) l.RemoveRange(0, l.Count - MaxPoints); }
+            foreach (var k in Points.Where(kv => kv.Value.Count == 0).Select(kv => kv.Key).ToList()) Points.Remove(k);
+            if (Points.Count > MaxDevices)
+                foreach (var k in Points.OrderByDescending(kv => kv.Value[kv.Value.Count - 1].T).Skip(MaxDevices).Select(kv => kv.Key).ToList()) Points.Remove(k);
+        }
         public List<Pt> For(string key) { List<Pt> l; return Points.TryGetValue(key, out l) ? l.ToList() : new List<Pt>(); }
+        // the points from a time on, with the one just before it (so a graph's line starts at its left edge)
+        public List<Pt> Since(string key, DateTime from)
+        {
+            List<Pt> l; if (!Points.TryGetValue(key, out l)) return new List<Pt>();
+            int i = l.FindIndex(p => p.T >= from); if (i < 0) return l.Count > 0 ? new List<Pt> { l[l.Count - 1] } : new List<Pt>();
+            return l.Skip(Math.Max(0, i - 1)).ToList();
+        }
         public string ToJson()
         {
-            var d = Points.ToDictionary(kv => kv.Key, kv => kv.Value.Select(p => new object[] { p.T.ToString("yyyy-MM-ddTHH:mm:ss"), p.P }).ToList());
+            var d = Points.ToDictionary(kv => kv.Key, kv => kv.Value.Select(p => p.C ? new object[] { p.T.ToString("yyyy-MM-ddTHH:mm:ss"), p.P, 1 } : new object[] { p.T.ToString("yyyy-MM-ddTHH:mm:ss"), p.P }).ToList());
             return new JavaScriptSerializer().Serialize(d);
         }
         public static History FromJson(string json, DateTime now)
@@ -148,7 +170,7 @@ namespace HallowGear
                         {
                             var pair = o as System.Collections.ArrayList; DateTime t;
                             if (pair == null || pair.Count < 2 || !DateTime.TryParse(pair[0] as string, out t) || !(pair[1] is int)) continue;
-                            l.Add(new Pt { T = t, P = Math.Max(0, Math.Min(100, (int)pair[1])) });
+                            l.Add(new Pt { T = t, P = Math.Max(0, Math.Min(100, (int)pair[1])), C = pair.Count > 2 && pair[2] is int && (int)pair[2] == 1 });   // 1.6: the charging mark
                         }
                         h.Points[kv.Key] = l.OrderBy(p => p.T).ToList();
                     }
@@ -170,19 +192,32 @@ namespace HallowGear
             }
             catch { }
         }
-        // made-up history for --snap: a day of slow discharge with a charge in the middle
+        // made-up history for --snap (1.6: a week): the mouse drains about 1.2% an hour and is charged at 15%, the headset drains faster
+        // and sits on its base station, the earbuds drain over an evening - generated backwards from the levels the made-up gear shows now
         public static History Fake(DateTime now)
         {
-            var h = new History(); var t0 = now.AddHours(-24);
-            for (int i = 0; i <= 144; i++)
-            {
-                var t = t0.AddMinutes(i * 10);
-                int m = i < 60 ? 92 - i / 2 : i < 72 ? 62 + (i - 60) * 3 : 98 - (i - 72) / 2;
-                h.Points.GetOrAdd("mouse:pro x superlight 2").Add(new Pt { T = t, P = Math.Max(5, Math.Min(100, m - 30)) });
-                int a = i < 40 ? 100 - i * 2 : i < 50 ? 20 + (i - 40) * 8 : 100;
-                h.Points.GetOrAdd("headset:astro a50").Add(new Pt { T = t, P = Math.Max(0, Math.Min(100, a)) });
-            }
+            var h = new History();
+            h.Points["mouse:pro x superlight 2"] = Sim(now, 64, false, 1.2, 45, 15, 0);
+            h.Points["headset:astro a50"] = Sim(now, 100, false, 5.5, 32, 18, 2);
+            h.Points["bt:0a1b2c3d4e01"] = Sim(now, 80, false, 9, 60, 20, 0);
+            h.Points["bt:0a1b2c3d4e02"] = Sim(now, 45, false, 7, 38, 12, 0);
             return h;
+        }
+        // backwards from "now" at "level": discharging at drain %/h until it was full, before that charging at charge %/h from "low", and so on;
+        // fullHours = how long it has sat full at the end; charging = it is charging now. A point every 10 minutes for 7 days.
+        static List<Pt> Sim(DateTime now, int level, bool charging, double drain, double charge, int low, double fullHours)
+        {
+            var l = new List<Pt>(); double p = level; bool c = charging; double full = fullHours;
+            for (int i = 0; i <= KeepDays * 144; i++)
+            {
+                var t = now.AddMinutes(-10 * i);
+                l.Add(new Pt { T = t, P = (int)Math.Round(Math.Max(0, Math.Min(100, p))), C = c && p < 100 });
+                if (full > 0) { full -= 1 / 6.0; if (full <= 0) c = true; continue; }
+                double night = (t.Hour >= 1 && t.Hour < 8) ? 0.25 : 1;   // asleep at night: it barely drains
+                if (c) { p -= charge / 6; if (p <= low) { p = low; c = false; } }
+                else { p += drain * night / 6; if (p >= 100) { p = 100; c = true; } }
+            }
+            l.Reverse(); return l;
         }
     }
     static class DictExt

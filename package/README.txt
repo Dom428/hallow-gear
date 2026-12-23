@@ -2,7 +2,7 @@
 
 A card for each piece of gear - a LIGHTSPEED mouse, an ASTRO A50 (Gen 5) headset, a Logitech
 keyboard, Bluetooth earbuds / headsets / controllers - with its battery, charging / full / on
-battery / wired / wireless / asleep, and the last 24 hours. It only READS: it can't change any
+battery / wired / wireless / asleep, the time left and a week of history. It only READS: it can't change any
 setting on your gear.
 
 HOW TO INSTALL
@@ -35,10 +35,22 @@ GOOD TO KNOW
   Nothing that changes DPI, lighting, profiles, pairing or sound can even be built.
 - Notifications are Windows notifications: allow them for Hallow Gear (or Hallow Hub) in
   Settings > System > Notifications.
-- Nothing is sent anywhere. History (24 hours) and crash reports stay on this PC.
+- Nothing is sent anywhere. History (7 days) and crash reports stay on this PC.
 - Firmware updates are left to G HUB on purpose: Hallow Gear never writes to a device.
 - Not supported: other brands' 2.4 GHz dongles (Razer, SteelSeries, Corsair...), the A50 Gen 4
   and the A50 X.
+
+WHAT'S NEW IN 1.6
+- Time left: each card says how long the battery should last at the rate it has been
+  dropping ("About 6 h left at this rate"), and "Full in ~40 min" while it charges. An
+  estimate from Gear's own history.
+- Battery history: "History" on a card (or H) shows the last day or the last week, with
+  charging in green and the low level as a dashed line. Kept 7 days in a small file.
+- Low-battery alerts per device: Settings > Per device > Low at - a level of its own for each
+  device (still once per discharge, still quiet during games).
+- Optional tray icon per device: its level as a number over a small battery, next to the
+  clock (Settings > Per device > Tray icon).
+- Keys: F5 refresh, Ctrl+1/2/3 tabs, H histories, Esc closes them.
 
 WHAT'S NEW IN 1.5
 - Charging state for some Bluetooth devices: a Bluetooth LE device that reports Battery Level

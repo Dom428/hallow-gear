@@ -38,6 +38,18 @@ namespace HallowGear
             c.Changed += changed;
             clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; clock.Tick += (s, e) => { if (page == "devices") BuildPage(); }; if (!Snap.On) clock.Start();
             Closed += (s, e) => { c.Changed -= changed; clock.Stop(); c.MainClosed(); };
+            // 1.6: keys - F5 refresh, Ctrl+1 / 2 / 3 the tabs, H the history of every device (again: closed), Esc closes the histories
+            PreviewKeyDown += (s, e) =>
+            {
+                var mods = System.Windows.Input.Keyboard.Modifiers; bool ctrl = mods == System.Windows.Input.ModifierKeys.Control;
+                if (e.OriginalSource is TextBox) return;
+                if (e.Key == System.Windows.Input.Key.F5 && mods == 0) { c.RefreshNow(); Say("Reading your gear..."); e.Handled = true; }
+                else if (ctrl && (e.Key == System.Windows.Input.Key.D1 || e.Key == System.Windows.Input.Key.NumPad1)) { Show("devices"); e.Handled = true; }
+                else if (ctrl && (e.Key == System.Windows.Input.Key.D2 || e.Key == System.Windows.Input.Key.NumPad2)) { Show("settings"); e.Handled = true; }
+                else if (ctrl && (e.Key == System.Windows.Input.Key.D3 || e.Key == System.Windows.Input.Key.NumPad3)) { Show("about"); e.Handled = true; }
+                else if (e.Key == System.Windows.Input.Key.H && mods == 0 && page == "devices") { ToggleAllHistory(); e.Handled = true; }
+                else if (e.Key == System.Windows.Input.Key.Escape && page == "devices" && openHistory.Count > 0) { openHistory.Clear(); BuildPage(); e.Handled = true; }
+            };
         }
 
         public void Rebuild()
@@ -87,10 +99,14 @@ namespace HallowGear
             foreach (var kv in nav) kv.Value.IsChecked = kv.Key == page;
             BuildPage();
         }
+        string builtPage;
         void BuildPage()
         {
             FrameworkElement el = page == "settings" ? SettingsPage() : page == "about" ? AboutPage() : DevicesPage();
-            content.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = el };
+            // 1.6: a rebuild of the same page (new readings, a history opened) keeps where it was scrolled to
+            var old = content.Child as ScrollViewer; double off = old != null && builtPage == page ? old.VerticalOffset : 0; builtPage = page;
+            var sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = el }; content.Child = sv;
+            if (off > 0) sv.Loaded += (s, e) => sv.ScrollToVerticalOffset(off);
         }
 
         public static string Ago(DateTime? t, DateTime now)
@@ -106,7 +122,7 @@ namespace HallowGear
         {
             var sp = new StackPanel { Margin = new Thickness(24, 20, 24, 24) };
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            var refresh = Ui.Ghost(c.Busy ? "Reading..." : "Refresh now", () => { c.RefreshNow(); Say("Reading your gear..."); }); refresh.Margin = new Thickness(0); refresh.VerticalAlignment = VerticalAlignment.Center;
+            var refresh = Ui.Ghost(c.Busy ? "Reading..." : "Refresh now", () => { c.RefreshNow(); Say("Reading your gear..."); }, "Read every device now (F5)"); refresh.Margin = new Thickness(0); refresh.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(refresh, Dock.Right); top.Children.Add(refresh);
             top.Children.Add(new TextBlock { Text = "Your gear", FontSize = 22, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(top);
@@ -141,7 +157,7 @@ namespace HallowGear
             if (!d.Connected || d.Asleep) return Icons.Make(KindIcon(d), 22, Ui.R("Faint"));
             var kind = DeviceIcons.Kinds.Contains(d.Kind) ? d.Kind : null;
             if (kind == null) return Icons.Make(KindIcon(d), 22, Ui.R("AccentBrush"));
-            return DeviceIcons.Element(kind, DeviceIcons.StateOf(d, c.S.Low1, c.S.Low2), 30, Program.Light, Program.AccentHex);
+            return DeviceIcons.Element(kind, DeviceIcons.StateOf(d, c.S.LowAt(d.Key), c.S.VeryLowAt(d.Key)), 30, Program.Light, Program.AccentHex);
         }
         // a toast was clicked: show that device's card
         public void FocusDevice(string key)
@@ -161,8 +177,8 @@ namespace HallowGear
                 case "not-connected": return new[] { "Red", "RedBg" };
                 case "asleep": return new[] { "Muted", "PanelHi" };
             }
-            if (d.HasBattery && d.Battery.HasValue && d.Battery <= c.S.Low2) return new[] { "Red", "RedBg" };
-            if (d.HasBattery && d.Battery.HasValue && d.Battery <= c.S.Low1) return new[] { "Amber", "AmberBg" };
+            if (d.HasBattery && d.Battery.HasValue && d.Battery <= c.S.VeryLowAt(d.Key)) return new[] { "Red", "RedBg" };
+            if (d.HasBattery && d.Battery.HasValue && d.Battery <= c.S.LowAt(d.Key)) return new[] { "Amber", "AmberBg" };
             return new[] { "Lilac", "LilacBg" };
         }
         Border Card(GearDevice d, DateTime now)
@@ -194,16 +210,26 @@ namespace HallowGear
                 var fillGrid = new Grid(); int v = d.Battery ?? 0;
                 fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, v), GridUnitType.Star) });
                 fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, 100 - v), GridUnitType.Star) });
-                var fillKey = d.Charging || d.Full ? "Green" : v <= c.S.Low2 ? "Red" : v <= c.S.Low1 ? "Amber" : "Green";
+                var fillKey = d.Charging || d.Full ? "Green" : v <= c.S.VeryLowAt(d.Key) ? "Red" : v <= c.S.LowAt(d.Key) ? "Amber" : "Green";
                 if (!d.Connected || d.Asleep || !d.Battery.HasValue || d.LastKnown) fillKey = "Faint";   // 1.3.1: remembered values are faint until fresh
                 fillGrid.Children.Add(new Border { Background = Ui.R(fillKey), CornerRadius = new CornerRadius(3) });
                 track.Child = fillGrid; row.Children.Add(track);
                 mid.Children.Add(row);
+                // 1.6: the time left at this rate, or the time to full while it charges (from Gear's own history)
+                var est = c.EstimateFor(d);
+                if (est != null && est.Text != null)
+                {
+                    var et = new TextBlock { Text = char.ToUpperInvariant(est.Text[0]) + est.Text.Substring(1) + (est.LeftMinutes.HasValue ? " at this rate" : ""), FontSize = 12, Foreground = Ui.R("TextSoft"), Margin = new Thickness(0, -2, 0, 6) };
+                    et.ToolTip = (est.LeftMinutes.HasValue ? "From how fast the battery has gone down since " : "From how fast it has charged since ") + est.Since.ToString(est.Since.Date == now.Date ? "HH:mm" : "ddd HH:mm") +
+                        " (about " + (est.PerHour >= 10 ? Math.Round(est.PerHour).ToString() : Math.Round(est.PerHour, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)) + "% an hour). An estimate - it changes with how you use it.";
+                    mid.Children.Add(et);
+                }
             }
             else ((FrameworkElement)mid.Children[0]).Margin = new Thickness(0, 1, 0, 6);
             var bits = new List<string> { d.Via };
             if (d.Bluetooth) bits.Add(d.Connected ? "connected" : d.LastSeen.HasValue ? "last seen " + Ago(d.LastSeen, now) : "not seen yet");
             if (d.Bluetooth && !c.AlertsOn(d)) bits.Add("alerts off");
+            if (d.HasBattery && c.S.DeviceLow.ContainsKey(d.Key) && c.AlertsOn(d)) bits.Add("low at " + Fmt.Pct(c.S.LowAt(d.Key)));   // 1.6: its own level
             if (d.Waiting) bits.Add(GearDevice.WaitingText);                                   // 1.3.1: paired (the receiver says so), nothing heard yet
             if (d.LastKnown) bits.Add(RememberedGear.LastKnownText(d, now));                   // 1.3.1: remembered from earlier, until fresh data arrives
             else if (d.HasBattery && !d.Waiting && !(d.Bluetooth && !d.Connected)) bits.Add(d.Paused ? "paused while you play \u00B7 last read " + Ago(d.Updated, now) : "updated " + Ago(d.Updated, now));
@@ -216,11 +242,59 @@ namespace HallowGear
             var spark = new StackPanel(); Grid.SetColumn(spark, 2);
             if (d.HasBattery)
             {
-                spark.Children.Add(Ui.Caps("Last 24 h", 10.5));
-                spark.Children.Add(Sparkline(c.Hist.For(d.Key), now, 220, 52));
+                // 1.6: the sparkline opens the history graph (day / week) under the card
+                var key = d.Key; bool open = openHistory.Contains(key);
+                var head = new DockPanel();
+                var more = new Button { Style = Ui.S("Ghost"), Content = open ? "History \u25B4" : "History \u25BE", FontSize = 11, Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(0, -3, -6, 0), ToolTip = "The battery over the last day or week (H)" };
+                more.Click += (s, e) => ToggleHistory(key);
+                DockPanel.SetDock(more, Dock.Right); head.Children.Add(more);
+                head.Children.Add(Ui.Caps("Last 24 h", 10.5));
+                spark.Children.Add(head);
+                var sl = Sparkline(c.Hist.Since(d.Key, now.AddHours(-24)), now, 220, 52);
+                sl.Cursor = System.Windows.Input.Cursors.Hand; sl.ToolTip = "Show the history"; sl.MouseLeftButtonUp += (s, e) => ToggleHistory(key);
+                spark.Children.Add(sl);
             }
             g.Children.Add(spark);
-            return Ui.Card(g, 16);
+            if (!d.HasBattery || !openHistory.Contains(d.Key)) return Ui.Card(g, 16);
+            var both = new StackPanel(); both.Children.Add(g); both.Children.Add(HistoryPanel(d, now));
+            return Ui.Card(both, 16);
+        }
+        // ---- 1.6: the history graph of one device: the last day or week, charging in green, its "low at" as a dashed line
+        readonly HashSet<string> openHistory = new HashSet<string>();
+        readonly Dictionary<string, string> historyRange = new Dictionary<string, string>();
+        public void ToggleHistory(string key) { if (!openHistory.Remove(key)) openHistory.Add(key); if (page == "devices") BuildPage(); }
+        public void CloseHistory() { openHistory.Clear(); }
+        public void ToggleAllHistory() { var keys = c.VisibleDevices.Where(d => d.HasBattery).Select(d => d.Key).ToList(); if (keys.All(openHistory.Contains)) openHistory.Clear(); else foreach (var k in keys) openHistory.Add(k); if (page == "devices") BuildPage(); }
+        public void SetHistoryRange(string key, string range) { historyRange[key] = range == "week" ? "week" : "day"; openHistory.Add(key); if (page == "devices") BuildPage(); }
+        FrameworkElement HistoryPanel(GearDevice d, DateTime now)
+        {
+            var key = d.Key; string range; if (!historyRange.TryGetValue(key, out range)) range = "day";
+            var from = now.AddDays(range == "week" ? -7 : -1);
+            var pts = c.Hist.Since(key, from);
+            var sp = new StackPanel { Margin = new Thickness(60, 14, 0, 0) };
+            var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var chips = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(chips, Dock.Left);
+            foreach (var r in new[] { new[] { "day", "Last day" }, new[] { "week", "Last week" } })
+            {
+                var id = r[0]; var b = new ToggleButton { Content = r[1], Style = Ui.S("Pill"), IsChecked = range == id, Margin = new Thickness(0, 0, 6, 0) };
+                b.Click += (s, e) => SetHistoryRange(key, id); chips.Children.Add(b);
+            }
+            bar.Children.Add(chips);
+            var facts = HistoryFacts.Of(pts.Where(p => p.T >= from).ToList()).Line(range == "week" ? "this week" : "today");
+            if (facts != null) { var ft = Ui.Muted(facts, 11.5, 0); ft.VerticalAlignment = VerticalAlignment.Center; ft.Margin = new Thickness(8, 0, 0, 0); ft.TextTrimming = TextTrimming.CharacterEllipsis; ft.TextWrapping = TextWrapping.NoWrap; ft.ToolTip = facts; bar.Children.Add(ft); }
+            sp.Children.Add(bar);
+            sp.Children.Add(new HistoryChart { Points = pts, From = from, To = now, Week = range == "week", LowAt = c.AlertsOn(d) ? c.S.LowAt(key) : 0, Height = 170 });
+            var legend = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+            Action<string, string> item = (brush, text) =>
+            {
+                legend.Children.Add(new Border { Width = 14, Height = 3, CornerRadius = new CornerRadius(1.5), Background = Ui.R(brush), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+                legend.Children.Add(new TextBlock { Text = text, FontSize = 11, Foreground = Ui.R("Muted"), Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center });
+            };
+            item("Lilac", "On battery"); item("Green", "Charging");
+            if (c.AlertsOn(d)) item("Amber", "Low at " + Fmt.Pct(c.S.LowAt(key)));
+            legend.Children.Add(new TextBlock { Text = "Gaps: Hallow Gear wasn't running, or the device was away", FontSize = 11, Foreground = Ui.R("Faint"), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(legend);
+            return sp;
         }
         // 1.4: the state as quiet text in its colour - a bolt while charging or full, a small dot otherwise
         FrameworkElement StateLine(GearDevice d)
@@ -283,7 +357,7 @@ namespace HallowGear
                 Ui.Switch("Charging started", S.AlertCharging, v => { S.AlertCharging = v; c.SaveSettings(); }),
                 Ui.Switch("Fully charged", S.AlertFull, v => { S.AlertFull = v; c.SaveSettings(); }),
                 Ui.Switch("Switched to wired / wireless", S.AlertWired, v => { S.AlertWired = v; c.SaveSettings(); }),
-                Ui.Muted("Alerts are Windows notifications (from Hallow Hub's icon when Hub shows the Hallow icon). What they do while a game runs is up to you - see While I'm gaming.", 11.5, 0)));
+                Ui.Muted("Alerts are Windows notifications (from Hallow Hub's icon when Hub shows the Hallow icon). What they do while a game runs is up to you - see While I'm gaming. A device can have its own low level in Per device.", 11.5, 0)));
             sp.Children.Add(GamingSection());
             sp.Children.Add(SoundSection());
             sp.Children.Add(PerDeviceSection());
@@ -307,6 +381,7 @@ namespace HallowGear
             btns.Children.Add(Ui.Ghost("Check for updates", () => c.CheckForUpdate(true)));
             btns.Children.Add(Ui.Ghost("Open data folder", () => { try { System.IO.Directory.CreateDirectory(GearSettings.Dir); System.Diagnostics.Process.Start("explorer.exe", "\"" + GearSettings.Dir + "\""); } catch { } }));
             sp.Children.Add(btns);
+            sp.Children.Add(Ui.Muted("Keys: F5 reads every device now \u00B7 Ctrl+1 / 2 / 3 switch tabs \u00B7 H opens every device's history \u00B7 Esc closes them.", 11.5, 0));
             return sp;
         }
 
@@ -396,7 +471,7 @@ namespace HallowGear
         FrameworkElement PerDeviceSection()
         {
             var S = c.S; var items = new List<UIElement>();
-            items.Add(Ui.Muted("Turn a device's alerts off, or give it its own game behaviour (for example the mouse's very low battery as a pop-up, the headset's alerts on the Overlay line only).", 11.5, 6));
+            items.Add(Ui.Muted("Give a device its own low-battery level, its own tray icon (a battery with its level), or its own game behaviour (for example the mouse's very low battery as a pop-up, the headset's alerts on the Overlay line only) - or turn its alerts off.", 11.5, 6));
             var devs = c.Devices.Where(d => d.HasBattery && !S.BtHidden.Contains(d.Key)).ToList();
             if (devs.Count == 0) items.Add(Ui.Muted("No gear with a battery yet.", 11.5, 0));
             var modes = new[] { "default" }.Concat(GameModes.All).ToArray();
@@ -409,10 +484,17 @@ namespace HallowGear
                 al.Click += (s, e) => { c.SetBtAlerts(key, !on); BuildPage(); };
                 var more = new ToggleButton { Content = open ? "Per alert \u25B4" : "Per alert \u25BE", Style = Ui.S("Pill"), IsChecked = open || S.DeviceGame.Keys.Any(k => k.StartsWith(key + "|")), IsEnabled = on, ToolTip = "A game behaviour for each of its alerts" };
                 more.Click += (s, e) => { if (open) openDevices.Remove(key); else openDevices.Add(key); BuildPage(); };
-                btns.Children.Add(al); btns.Children.Add(more); row.Children.Add(btns);
+                var tr = new ToggleButton { Content = "Tray icon", Style = Ui.S("Pill"), IsChecked = c.HasTrayIcon(key), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Its own icon in the taskbar's tray: a battery with its level" };
+                tr.Click += (s, e) => { c.SetTrayIcon(key, !c.HasTrayIcon(key)); BuildPage(); };
+                btns.Children.Add(tr); btns.Children.Add(al); btns.Children.Add(more); row.Children.Add(btns);
                 var label = Icons.WithText(KindIcon(d), d.Name, 14, Ui.R(on ? "TextSoft" : "Faint")); label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(label);
                 items.Add(row);
                 if (!on) continue;
+                // 1.6: its own "low at" (default = the general level above)
+                var lows = new[] { "default" }.Concat(GearSettings.DeviceLows.Select(x => x.ToString())).ToArray(); int own;
+                var lowRow = Pick("Low at", lows, S.DeviceLow.TryGetValue(key, out own) ? own.ToString() : "default", v => v == "default" ? "Default (" + Fmt.Pct(S.Low1) + ")" : Fmt.Pct(int.Parse(v)),
+                    v => { int n; c.SetDeviceLow(key, int.TryParse(v, out n) ? (int?)n : null); }, 150);
+                lowRow.Margin = new Thickness(22, 2, 0, 2); items.Add(lowRow);
                 var allRow = Pick("During games", modes, GameModes.Valid(all) ? all : "default", GameModes.Label, v => c.SetDeviceGame(key, null, v), 150);
                 allRow.Margin = new Thickness(22, 2, 0, 2); items.Add(allRow);
                 if (!open) continue;
@@ -491,7 +573,7 @@ namespace HallowGear
                 "Firmware updates are left to G HUB on purpose: Hallow Gear never writes to a device." }));
             sp.Children.Add(Item("shield-halved", "Never", new[] {
                 "No DPI, lighting, onboard profiles, pairing, host switching, receiver settings, sound settings or firmware - the code refuses them before a byte is built.",
-                "Nothing is sent anywhere: history stays in %APPDATA%\\HallowGear (24 hours). Only the update check talks to GitHub.",
+                "Nothing is sent anywhere: history stays in %APPDATA%\\HallowGear (7 days, a small file). Only the update check talks to GitHub.",
                 "Requests sent so far this session: " + SentLog.Total + "." }));
             return sp;
         }

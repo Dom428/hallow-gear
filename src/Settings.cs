@@ -64,6 +64,12 @@ namespace HallowGear
         [DataMember] public string SoundNormal = "windows"; // outside games: windows, hallow, silent
         [DataMember] public string SoundGame = "silent";    // during games: silent, hallow (quiet), windows
         [DataMember] public int SoundVolume = 70, GameVolume = 30;   // Gear's own sound (Hallow sound, pop-up): its samples are scaled - Windows' volume is never touched
+        // 1.6: per device - its own "low at" percent (device key -> 5-50; missing = the general Low1), and a tray icon of its own (device keys)
+        [DataMember] public Dictionary<string, int> DeviceLow;
+        [DataMember] public List<string> TrayDevices;
+        public static readonly int[] DeviceLows = { 10, 15, 20, 25, 30, 40, 50 };
+        public int LowAt(string key) { int v; return key != null && DeviceLow != null && DeviceLow.TryGetValue(key, out v) ? v : Low1; }
+        public int VeryLowAt(string key) { int v; if (key == null || DeviceLow == null || !DeviceLow.TryGetValue(key, out v)) return Low2; return Math.Max(1, Math.Min(Low2, v - 5)); }
 
         [OnDeserializing] void Defaults(StreamingContext c) { UseHallowIcon = true; UseHallowAccent = true; Look = "hallow"; AlertLow = true; Low1 = 20; Low2 = 10; AlertCharging = true; AlertFull = true; PollSeconds = 60; Bluetooth = true;
             GameLow = "hold"; GameCritical = "popup"; GameCharging = "hold"; GameFull = "hold"; GameWired = "hold"; PopupMonitor = "auto"; PopupCorner = "top-right"; PopupSeconds = 8;
@@ -108,6 +114,11 @@ namespace HallowGear
             if (!GameModes.Fallbacks.Contains(PopupFallback)) PopupFallback = "hold";
             SoundNormal = GearSound.Valid(SoundNormal, "windows"); SoundGame = GearSound.Valid(SoundGame, "silent");
             SoundVolume = Math.Max(5, Math.Min(100, SoundVolume)); GameVolume = Math.Max(5, Math.Min(100, GameVolume));
+            // 1.6
+            if (DeviceLow == null) DeviceLow = new Dictionary<string, int>();
+            foreach (var k in DeviceLow.Keys.ToList()) { if (string.IsNullOrEmpty(k)) DeviceLow.Remove(k); else DeviceLow[k] = Math.Max(5, Math.Min(50, DeviceLow[k])); }
+            if (TrayDevices == null) TrayDevices = new List<string>();
+            TrayDevices = TrayDevices.Where(k => !string.IsNullOrEmpty(k)).Distinct().ToList();
         }
 
         static readonly object saveLock = new object();

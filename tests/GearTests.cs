@@ -36,6 +36,8 @@ namespace HallowGear.Tests
                 catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
                 try { GamingTests(); GameReadTests(); }   // 1.3 (GamingTests.cs), 1.3.1 (GameReadTests.cs)
                 catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
+                try { BatteryTests(); }   // 1.6 (BatteryTests.cs)
+                catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); }
             }
             if (pipe) { try { Pipe(); } catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); } try { PipeStartInGame(); } catch (Exception e) { fail++; Console.WriteLine("FAIL exception: " + e); } }
             try { if (Directory.Exists(Dir)) Directory.Delete(Dir, true); } catch { }
@@ -331,8 +333,8 @@ namespace HallowGear.Tests
             var h = new History(); var t = new DateTime(2026, 11, 22, 12, 0, 0);
             h.Add("m", 80, t); h.Add("m", 80, t.AddMinutes(3)); h.Add("m", 79, t.AddMinutes(4)); h.Add("m", 79, t.AddMinutes(15));
             Ok(h.For("m").Count == 3, "a point when it changes, and at least every 10 min");
-            h.Add("m", 70, t.AddHours(25)); Ok(h.For("m").Count == 1, "older than 24 h is dropped");
-            var back = History.FromJson(h.ToJson(), t.AddHours(25)); Ok(back.For("m").Count == 1 && back.For("m")[0].P == 70, "saved and read back");
+            h.Add("m", 70, t.AddDays(8)); Ok(h.For("m").Count == 1, "older than 7 days is dropped (1.6: was 24 h)");
+            var back = History.FromJson(h.ToJson(), t.AddDays(8)); Ok(back.For("m").Count == 1 && back.For("m")[0].P == 70, "saved and read back");
             Ok(History.FromJson("{not json", t).Points.Count == 0 && History.FromJson("{\"m\":[[\"x\",5],[\"2026-11-22T12:00:00\",500]]}", t).For("m").Single().P == 100, "a broken file doesn't crash; values are clamped");
         }
         static void LookTests()
@@ -640,6 +642,25 @@ namespace HallowGear.Tests
                 Ok(mouseId == "mouse:pro x superlight 2", "a Logitech device keeps its model-name id: " + mouseId);
                 Cmd(exe, "test-game off");
                 Ok(Cmd(exe, "test-notes").Contains("Controller battery very low: 8%"), "...and is shown after the game");
+                // 1.6: the device's own low level, its tray icon (what would be drawn), the estimate in status.json - only added fields
+                const string mk = "mouse:pro x superlight 2";
+                Func<Dictionary<string, object>> mouseSt = () => ((System.Collections.ArrayList)J(Cmd(exe, "status"))["devices"]).Cast<Dictionary<string, object>>().First(x => (string)x["kind"] == "mouse");
+                Ok(Cmd(exe, "test-device-low " + mk + " 40") == "ok 40", "per device: the mouse's low at 40%");
+                Cmd(exe, "test-battery 0 90"); Cmd(exe, "test-battery 0 41"); var n41 = Cmd(exe, "test-notes"); Cmd(exe, "test-battery 0 39"); var n39 = Cmd(exe, "test-notes");
+                var ms = mouseSt(); st = J(Cmd(exe, "status"));
+                Ok(!n41.Contains("Mouse battery low: 41%") && n39.Contains("Mouse battery low: 39%") && (int)ms["lowAt"] == 40 && (bool)ms["ownLowAt"] && (int)ms["veryLowAt"] == 10 && ((System.Collections.ArrayList)st["low"]).Contains("PRO X SUPERLIGHT 2") && (int)st["lowAt"] == 20 && (int)st["historyDays"] == 7,
+                    "the mouse warns at its own 40% (not at 41%); status: lowAt 40 for it, 20 overall, historyDays 7, the mouse in 'low'");
+                Cmd(exe, "test-tray " + mk + " on"); var trays = Cmd(exe, "test-trays"); ms = mouseSt();
+                Ok(trays.Contains("\"key\":\"" + mk + "\"") && trays.Contains("\"text\":\"39\"") && trays.Contains("\"color\":\"amber\"") && (bool)ms["trayIcon"], "its tray icon: 39 in amber (" + trays + "); status trayIcon true");
+                Cmd(exe, "test-tray " + mk + " off"); Ok(Cmd(exe, "test-trays") == "ok []" && !(bool)mouseSt()["trayIcon"], "...and off again");
+                Cmd(exe, "test-device-low " + mk + " default"); Ok((int)mouseSt()["lowAt"] == 20 && !(bool)mouseSt()["ownLowAt"], "back to the general level");
+                Cmd(exe, "test-battery 0 70"); Cmd(exe, "test-history clear " + mk);
+                for (int i = 5; i >= 0; i--) Cmd(exe, "test-history " + (i * 60) + " " + (70 + 2 * i) + " " + mk);   // 2% an hour, 80 -> 70
+                ms = mouseSt(); var left = ms["timeLeftMinutes"] as int?;
+                Ok(left.HasValue && left > 1900 && left < 2300 && (string)ms["estimate"] == "about 35 h left" && ms["fullInMinutes"] == null, "status: timeLeftMinutes " + left + ", estimate '" + ms["estimate"] + "'");
+                var head = ((System.Collections.ArrayList)J(Cmd(exe, "status"))["devices"]).Cast<Dictionary<string, object>>().First(x => (string)x["kind"] == "headset");
+                Ok(head.ContainsKey("timeLeftMinutes") && head["timeLeftMinutes"] == null && head.ContainsKey("estimate") && head.ContainsKey("trayIcon"), "a device without enough history: the fields are there, null");
+                Ok(((System.Collections.ArrayList)J(Cmd(exe, "menu"))["items"]).Cast<Dictionary<string, object>>().Any(x => ((string)x["label"]).Contains("about 35 h left")), "the tray / Hub menu line has the time left");
                 Cmd(exe, "test-bt-switch off"); st = J(Cmd(exe, "status"));
                 Ok(!(bool)st["bluetooth"] && ((System.Collections.ArrayList)st["devices"]).Count == 3, "the Bluetooth switch off: only the Logitech gear");
                 Cmd(exe, "test-bt-switch on"); st = J(Cmd(exe, "status"));

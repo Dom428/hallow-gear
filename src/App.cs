@@ -21,14 +21,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyTitle("Hallow Gear")]
 [assembly: AssemblyProduct("Hallow Gear")]
 [assembly: AssemblyDescription("Battery and charging of your Logitech gear and Bluetooth devices")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace HallowGear
 {
     public static class Program
     {
-        public const string Version = "1.5";
+        public const string Version = "1.6";
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
 
         [STAThread]
@@ -147,12 +147,21 @@ namespace HallowGear
             var w = new MainWindow(c);
             // 1.3: the per-device example (the mouse's very low battery as a pop-up, the headset on the Overlay line only), the mouse's row open
             c.S.DeviceGame["mouse:pro x superlight 2|critical"] = GameModes.Popup; c.S.DeviceGame["headset:astro a50"] = GameModes.Overlay; w.OpenDeviceRow("mouse:pro x superlight 2");
+            // 1.6: the mouse has its own "low at" (30%) and its own tray icon; the headset keeps the general level
+            c.S.DeviceLow["mouse:pro x superlight 2"] = 30; c.S.TrayDevices.Add("mouse:pro x superlight 2"); c.S.TrayDevices.Add("headset:astro a50");
             foreach (var page in MainWindow.Pages.Select(p => p[0])) { w.Show(page); Snap.Save(w, F(page), 940, 0); }
             // 1.4: the narrowest window (MinWidth): tabs, cards and settings rows must still fit
             foreach (var page in new[] { "devices", "settings" }) { w.Show(page); Snap.Save(w, F(page + "-narrow"), w.MinWidth, 0); }
             Toasts.SavePng(PopupSample(), F("popup"), 2);
             // 1.5: the Bluetooth LE controller reports Battery Level Status (0x2BED): charging on its cable at 45%
             var fb = (FakeBtSource)c.Bt;
+            // 1.6: the history graphs - the mouse's last day, the headset's last week - normal and at the narrowest window
+            w.SetHistoryRange("mouse:pro x superlight 2", "day"); w.SetHistoryRange("headset:astro a50", "week");
+            w.Show("devices"); Snap.Save(w, F("devices-history"), 940, 0); Snap.Save(w, F("devices-history-narrow"), w.MinWidth, 0);
+            w.CloseHistory();
+            // 1.6: the controller started charging half an hour ago - "full in ~..." (history made up the same way)
+            var pad = c.Hist.Points["bt:0a1b2c3d4e02"]; var tn = DateTime.Now; pad.RemoveAll(p => p.T > tn.AddMinutes(-40));
+            for (int i = 3; i >= 0; i--) pad.Add(new History.Pt { T = tn.AddMinutes(-10 * i), P = 45 - 3 * i, C = true });
             fb.Entries[1].Power = BtStatus.Parse(new byte[] { 0x02, 0x23, 0x02, 45 }); fb.Entries[1].Source = BtProto.GattSource + " + " + BtStatus.SourceText;
             c.ReadNow(false, false, false, true); w.Show("devices"); Snap.Save(w, F("devices-bluetooth"), 940, 0);
             fb.Reset(); c.ReadNow(false, false, false, true);
@@ -167,7 +176,35 @@ namespace HallowGear
             w.Show("devices"); Snap.Save(w, F("devices-asleep"), 940, 0);
             w.Show("settings"); Snap.Save(w, F("settings-hidden"), 940, 0);
             Snap.Save(CrashNotice.Make(Path.Combine(dir, "example.txt")), F("crash"), 440, 0);
-            if (sfx.Length == 0) SnapNotes(dir);
+            if (sfx.Length == 0) { SnapNotes(dir); SnapTrayIcons(Path.Combine(dir, "tray-icons.png")); }
+        }
+        // 1.6: the per-device tray icons (made-up levels) at 16 / 24 / 32 px on a dark and a light taskbar, shown 1:1 and 4x - nothing is put in the tray
+        static void SnapTrayIcons(string file)
+        {
+            var specs = new[] {
+                new GearDevice { Key = "a", Kind = "mouse", Name = "Mouse", Battery = 64 }, new GearDevice { Key = "b", Kind = "mouse", Name = "Mouse", Battery = 100, Full = true },
+                new GearDevice { Key = "c", Kind = "headset", Name = "Headset", Battery = 45, Charging = true }, new GearDevice { Key = "d", Kind = "mouse", Name = "Mouse", Battery = 18 },
+                new GearDevice { Key = "e", Kind = "earbuds", Name = "Earbuds", Battery = 7 }, new GearDevice { Key = "f", Kind = "mouse", Name = "Mouse", Battery = 52, Asleep = true },
+                new GearDevice { Key = "g", Kind = "headset", Name = "Headset", Connected = false } }.Select(d => TrayGlyph.Spec(d, 20, 10, null)).ToList();
+            int[] sizes = { 16, 24, 32 }; const int zoom = 4, pad = 10;
+            int cell = 32 * zoom + pad, rowH = sizes.Length * (32 + pad) + 32 * zoom + pad * 2;
+            using (var sheet = new System.Drawing.Bitmap(pad + specs.Count * cell, rowH * 2))
+            using (var g = System.Drawing.Graphics.FromImage(sheet))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                foreach (var light in new[] { false, true })
+                {
+                    int y0 = light ? rowH : 0;
+                    using (var bg = new System.Drawing.SolidBrush(light ? System.Drawing.Color.FromArgb(0xEE, 0xEE, 0xF0) : System.Drawing.Color.FromArgb(0x20, 0x20, 0x24))) g.FillRectangle(bg, 0, y0, sheet.Width, rowH);
+                    for (int i = 0; i < specs.Count; i++)
+                    {
+                        int x = pad + i * cell, y = y0 + pad;
+                        foreach (var s in sizes) { using (var b = TrayGlyph.Draw(specs[i], s, light)) g.DrawImage(b, x, y, s, s); y += 32 + pad; }
+                        using (var b = TrayGlyph.Draw(specs[i], 32, light)) g.DrawImage(b, x, y, 32 * zoom, 32 * zoom);
+                    }
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(file)); sheet.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+            }
         }
         // 1.3: Gear's own pop-ups (two stacked) in the current look - rendered off-screen, never shown
         static FrameworkElement PopupSample()

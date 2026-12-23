@@ -285,9 +285,10 @@ namespace HallowGear
         void Fresh(GearDevice d, DateTime now)
         {
             if (d.LastKnown) return;   // 1.3.1: remembered values are shown, never alerted on or added to the history again
-            if (d.HasBattery && d.Battery.HasValue && d.Connected && !d.Asleep && d.Updated.HasValue && (now - d.Updated.Value).TotalMinutes < 5) Hist.Add(d.Key, d.Battery.Value, d.Updated.Value);
+            if (d.HasBattery && d.Battery.HasValue && d.Connected && !d.Asleep && d.Updated.HasValue && (now - d.Updated.Value).TotalMinutes < 5) Hist.Add(d.Key, d.Battery.Value, d.Updated.Value, d.Charging && !d.Full);   // 1.6: with the charging mark
             if (d.Paused && !(d.Updated.HasValue && (now - d.Updated.Value).TotalMinutes < 5)) return;
-            var a = alerts.Update(d, AlertRules.From(S), now);
+            var a = alerts.Update(d, AlertRules.For(S, d.Key), now);   // 1.6: the device's own "low at", if it has one
+            if (a.Any(x => x.Low)) { var e = EstimateFor(d); if (e != null && e.LeftMinutes.HasValue) foreach (var x in a.Where(x => x.Low)) x.Text += " About " + Estimator.Span(e.LeftMinutes.Value) + " left at this rate."; }
             if (a.Count == 0) return;
             if (!AlertsOn(d)) { foreach (var x in a) Log("alert off for " + d.Key + ": " + x); return; }   // 1.1: hidden, or its alerts switched off
             foreach (var x in a) Log("alert: " + x);
@@ -407,6 +408,64 @@ namespace HallowGear
             });
         }
 
+        // ---------------- 1.6: time left, the device's own "low at", the tray icon per device
+        public BatteryEstimate EstimateFor(GearDevice d) { return d == null ? null : Estimator.For(d, Hist.Since(d.Key, DateTime.Now.AddHours(-Estimator.LookBackHours)), DateTime.Now); }
+        string EstimateSuffix(GearDevice d) { var e = EstimateFor(d); return e != null && e.Text != null ? " \u00B7 " + e.Text : ""; }
+        public void SetDeviceLow(string key, int? pct)
+        {
+            if (pct.HasValue) S.DeviceLow[key] = pct.Value; else S.DeviceLow.Remove(key);
+            alerts.Rearm(key);   // a new level counts from now (a device already under it is told once)
+            SaveSettings(); Fire();
+        }
+        public bool HasTrayIcon(string key) { return S.TrayDevices.Contains(key); }
+        public void SetTrayIcon(string key, bool on) { S.TrayDevices.Remove(key); if (on) S.TrayDevices.Add(key); SaveSettings(); Fire(); }
+        public List<GlyphSpec> WantedTrays() { return TrayGlyph.Wanted(VisibleDevices, S.TrayDevices, x => S.LowAt(x.Key), x => S.VeryLowAt(x.Key), EstimateFor); }
+        readonly Dictionary<string, WF.NotifyIcon> devTrays = new Dictionary<string, WF.NotifyIcon>();
+        readonly Dictionary<string, string> devTraySig = new Dictionary<string, string>();
+        readonly Dictionary<string, System.Drawing.Icon> devTrayIcon = new Dictionary<string, System.Drawing.Icon>();
+        bool trayLight; DateTime trayLightChecked = DateTime.MinValue;
+        // the icons follow what is shown; redrawn only when the number, colour or charging changes (and when the taskbar's light / dark changes)
+        void SyncDeviceTrays()
+        {
+            if (tray == null || quitting) return;
+            if ((DateTime.Now - trayLightChecked).TotalSeconds >= 30) { trayLightChecked = DateTime.Now; var l = Toasts.WindowsLight(); if (l != trayLight) { trayLight = l; devTraySig.Clear(); } }
+            var want = WantedTrays(); int size = Math.Max(16, WF.SystemInformation.SmallIconSize.Width);
+            foreach (var k in devTrays.Keys.Where(k => !want.Any(w => w.Key == k)).ToList()) RemoveDeviceTray(k);
+            foreach (var w in want)
+            {
+                WF.NotifyIcon ni;
+                if (!devTrays.TryGetValue(w.Key, out ni))
+                {
+                    var key = w.Key; ni = new WF.NotifyIcon();
+                    var menu = new WF.ContextMenuStrip();
+                    var open = new WF.ToolStripMenuItem("Open Hallow Gear"); open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold); open.Click += (s, e) => OpenDevice(key); menu.Items.Add(open);
+                    var hide = new WF.ToolStripMenuItem("Hide this icon"); hide.Click += (s, e) => SetTrayIcon(key, false); menu.Items.Add(hide);
+                    ni.ContextMenuStrip = menu;
+                    ni.MouseClick += (s, e) => { if (e.Button == WF.MouseButtons.Left) OpenDevice(key); };
+                    devTrays[w.Key] = ni;
+                }
+                var sig = w.Signature + "|" + size + "|" + trayLight; string old;
+                if (!devTraySig.TryGetValue(w.Key, out old) || old != sig)
+                {
+                    try
+                    {
+                        System.Drawing.Icon ic; using (var b = TrayGlyph.Draw(w, size, trayLight)) ic = TrayGlyph.ToIcon(b);
+                        ni.Icon = ic; System.Drawing.Icon was; if (devTrayIcon.TryGetValue(w.Key, out was)) TrayGlyph.Free(was); devTrayIcon[w.Key] = ic;
+                        devTraySig[w.Key] = sig;
+                    }
+                    catch (Exception e) { Log("tray icon: " + Family.OneLine(e.Message)); }
+                }
+                try { ni.Text = w.Tip; ni.Visible = true; } catch { }
+            }
+        }
+        void RemoveDeviceTray(string key)
+        {
+            WF.NotifyIcon ni; if (devTrays.TryGetValue(key, out ni)) { try { ni.Visible = false; ni.Dispose(); } catch { } devTrays.Remove(key); }
+            System.Drawing.Icon ic; if (devTrayIcon.TryGetValue(key, out ic)) { TrayGlyph.Free(ic); devTrayIcon.Remove(key); }
+            devTraySig.Remove(key);
+        }
+        void ClearDeviceTrays() { foreach (var k in devTrays.Keys.ToList()) RemoveDeviceTray(k); }
+
         // ---------------- window
         public void ShowMain(string page)
         {
@@ -426,6 +485,7 @@ namespace HallowGear
             try { Hist.Save(); } catch { }
             try { if (rememberedDirty) SaveRemembered(DateTime.Now); } catch { }
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
+            ClearDeviceTrays();
             if (devWatch != null) devWatch.Dispose();
             WriteStatus(false);
             try { Source.Dispose(); } catch { }
@@ -469,7 +529,8 @@ namespace HallowGear
             var quit = new WF.ToolStripMenuItem("Quit"); quit.Click += (s, e) => Quit(); menu.Items.Add(quit);
             tray.ContextMenuStrip = menu;
             tray.MouseClick += (s, e) => { if (e.Button == WF.MouseButtons.Left) ShowMain(null); };
-            Changed += () => { try { tray.Text = TrayText(); } catch { } };
+            Changed += () => { try { tray.Text = TrayText(); } catch { } SyncDeviceTrays(); };
+            SyncDeviceTrays();
         }
         public string TrayText()
         {
@@ -625,10 +686,10 @@ namespace HallowGear
         {
             var d = new Dictionary<string, object> { { "app", "Gear" }, { "version", Program.Version }, { "updated", Family.Time(DateTime.Now) }, { "running", running } };
             var visible = VisibleDevices.ToList();   // hidden Bluetooth devices aren't listed (so Overlay doesn't show them either)
-            d["devices"] = visible.Select(x => (object)DeviceJson(x, AlertsOn(x), PublicId(x.Key))).ToList();
-            d["lowAt"] = S.Low1; d["veryLowAt"] = S.Low2;
+            d["devices"] = visible.Select(x => (object)WithEstimate(DeviceJson(x, AlertsOn(x), PublicId(x.Key)), x)).ToList();
+            d["lowAt"] = S.Low1; d["veryLowAt"] = S.Low2; d["historyDays"] = History.KeepDays;   // 1.6: how far back Gear keeps the battery history
             d["bluetooth"] = S.Bluetooth; d["hiddenDevices"] = Devices.Count - visible.Count;
-            d["low"] = visible.Where(x => x.HasBattery && x.Battery.HasValue && !x.Charging && !x.Full && x.Connected && x.Battery <= S.Low1).Select(x => x.Name).ToList();
+            d["low"] = visible.Where(x => x.HasBattery && x.Battery.HasValue && !x.Charging && !x.Full && x.Connected && x.Battery <= S.LowAt(x.Key)).Select(x => x.Name).ToList();   // 1.6: each at its own "low at"
             d["game"] = Game; d["polling"] = Polling; d["held"] = Router.Held.Count; d["gameAsk"] = S.GameAsk;   // 1.3.1
             var line = Game != null ? Router.OverlayLine : null;
             d["alert"] = line == null ? null : new Dictionary<string, object> { { "text", line.Title }, { "level", line.Kind }, { "device", PublicId(line.Key) }, { "time", Family.Time(line.At) },
@@ -639,6 +700,16 @@ namespace HallowGear
             d["lastCrash"] = Crash.LastTime() == null ? null : Family.Time(Crash.LastTime().Value);
             if (GearSettings.TestDir != null) { lock (log) d["log"] = log.ToArray(); d["notifications"] = Notifications; }
             return d;
+        }
+        // 1.6 (only added fields): the device's own "low at" / "very low at", the estimate ("about 6 h left" / "full in ~40 min" and the
+        // minutes), and whether it has its own tray icon. Hallow Remote / Hub can show them; older readers ignore them.
+        Dictionary<string, object> WithEstimate(Dictionary<string, object> j, GearDevice x)
+        {
+            var e = EstimateFor(x);
+            j["lowAt"] = S.LowAt(x.Key); j["veryLowAt"] = S.VeryLowAt(x.Key); j["ownLowAt"] = S.DeviceLow.ContainsKey(x.Key);
+            j["timeLeftMinutes"] = e != null ? (object)e.LeftMinutes : null; j["fullInMinutes"] = e != null ? (object)e.FullMinutes : null;
+            j["estimate"] = e != null ? e.Text : null; j["trayIcon"] = HasTrayIcon(x.Key);
+            return j;
         }
         string DeviceName(string key) { var x = Devices.FirstOrDefault(z => z.Key == key); return x != null ? x.Name : null; }
         public void WriteStatus(bool running = true) { if (!SnapMode) Family.WriteStatus(Family.Json(StatusData(running))); }
@@ -673,7 +744,7 @@ namespace HallowGear
         {
             var items = new List<object>();
             foreach (var d in VisibleDevices.Where(x => x.HasBattery).Take(5))
-                items.Add(new Dictionary<string, object> { { "id", "open-devices" }, { "label", d.Name + ": " + Fmt.Pct(d.Battery, "-") + " \u00B7 " + d.StateLabel }, { "enabled", false } });
+                items.Add(new Dictionary<string, object> { { "id", "open-devices" }, { "label", d.Name + ": " + Fmt.Pct(d.Battery, "-") + " \u00B7 " + d.StateLabel + EstimateSuffix(d) }, { "enabled", false } });
             if (items.Count > 0) items.Add(new Dictionary<string, object> { { "id", "-" } });
             items.Add(new Dictionary<string, object> { { "id", "refresh" }, { "label", "Refresh now" } });
             items.Add(new Dictionary<string, object> { { "id", "alerts" }, { "label", "Low battery alerts" }, { "checked", S.AlertLow } });
@@ -699,6 +770,17 @@ namespace HallowGear
             switch (cmd)
             {
                 case "test-autostart": SetStartWithWindows(arg == "on"); return "ok " + StartsWithWindows();
+                // 1.6: the device's own "low at", its tray icon (only what would be drawn - tests never show an icon), made-up history points
+                case "test-device-low": { var sp = arg.LastIndexOf(' '); if (sp < 0) return "error usage"; var v = arg.Substring(sp + 1); int n; SetDeviceLow(arg.Substring(0, sp), int.TryParse(v, out n) ? (int?)n : null); return "ok " + S.LowAt(arg.Substring(0, sp)); }
+                case "test-tray": { var sp = arg.LastIndexOf(' '); if (sp < 0) return "error usage"; SetTrayIcon(arg.Substring(0, sp), arg.Substring(sp + 1) == "on"); return "ok"; }
+                case "test-trays": return "ok " + Family.Json(WantedTrays().Select(w => (object)new Dictionary<string, object> { { "key", w.Key }, { "text", w.Text }, { "color", w.Color }, { "level", w.Level }, { "bolt", w.Bolt }, { "tip", w.Tip } }).ToList());
+                case "test-history":
+                    {   // test-history clear <key> | test-history <minutes ago> <percent> [c] <key>
+                        var p = arg.Split(' ');
+                        if (p[0] == "clear") { Hist.Points.Remove(arg.Substring(6)); return "ok"; }
+                        bool ch = p.Length > 3 && p[2] == "c"; var key = string.Join(" ", p.Skip(ch ? 3 : 2));
+                        Hist.Add(key, int.Parse(p[1]), DateTime.Now.AddMinutes(-double.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture)), ch); WriteStatus(); return "ok " + Hist.For(key).Count;
+                    }
                 case "test-read": ReadNow(true, true, false, Game == null); return "ok " + Devices.Count;
                 case "test-bt-switch": SetBluetooth(arg == "on"); if (arg == "on") ReadNow(false, false, false, true); return "ok " + Devices.Count;
                 case "test-bt-hide": { var p = arg.Split(' '); SetBtHidden(p[0], p.Length > 1 && p[1] == "on"); WriteStatus(); return "ok"; }
