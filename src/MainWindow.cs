@@ -68,7 +68,7 @@ namespace HallowGear
             foreach (var p in Pages)
             {
                 var id = p[0];
-                var b = new ToggleButton { Style = Ui.S("Tab"), Content = p[1] };
+                var b = new SwitchToggle { Style = Ui.S("Tab"), Content = p[1] };
                 b.Click += (s, e) => Show(id);
                 tabs.Children.Add(b); nav[id] = b;
             }
@@ -276,7 +276,7 @@ namespace HallowGear
             var chips = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(chips, Dock.Left);
             foreach (var r in new[] { new[] { "day", "Last day" }, new[] { "week", "Last week" } })
             {
-                var id = r[0]; var b = new ToggleButton { Content = r[1], Style = Ui.S("Pill"), IsChecked = range == id, Margin = new Thickness(0, 0, 6, 0) };
+                var id = r[0]; var b = new SwitchToggle { Content = r[1], Style = Ui.S("Pill"), IsChecked = range == id, Margin = new Thickness(0, 0, 6, 0) };
                 b.Click += (s, e) => SetHistoryRange(key, id); chips.Children.Add(b);
             }
             bar.Children.Add(chips);
@@ -340,7 +340,7 @@ namespace HallowGear
             var chips = new WrapPanel();
             foreach (var v in values)
             {
-                var vv = v; var b = new ToggleButton { Content = text(v), Style = Ui.S("Pill"), IsChecked = v == current, Margin = new Thickness(0, 2, 6, 2) };
+                var vv = v; var b = new SwitchToggle { Content = text(v), Style = Ui.S("Pill"), IsChecked = v == current, Margin = new Thickness(0, 2, 6, 2) };
                 b.Click += (s, e) => { pick(vv); BuildPage(); };
                 chips.Children.Add(b);
             }
@@ -368,7 +368,7 @@ namespace HallowGear
             var looks = new WrapPanel();
             foreach (var l in new[] { new[] { "hallow", "Follow Hallow" }, new[] { "light", "Light" }, new[] { "dark", "Dark" } })
             {
-                var id = l[0]; var b = new ToggleButton { Content = l[1], Style = Ui.S("Pill"), IsChecked = S.Look == id, Margin = new Thickness(0, 2, 6, 2) };
+                var id = l[0]; var b = new SwitchToggle { Content = l[1], Style = Ui.S("Pill"), IsChecked = S.Look == id, Margin = new Thickness(0, 2, 6, 2) };
                 b.Click += (s, e) => { c.SetLook(id); if (!Snap.On) Dispatcher.BeginInvoke(new Action(() => { Show("settings"); })); };
                 looks.Children.Add(b);
             }
@@ -391,7 +391,7 @@ namespace HallowGear
             var chips = new WrapPanel();
             foreach (var v in values)
             {
-                var vv = v; var b = new ToggleButton { Content = text(v), Style = Ui.S("Pill"), IsChecked = v == current, Margin = new Thickness(0, 2, 6, 2) };
+                var vv = v; var b = new SwitchToggle { Content = text(v), Style = Ui.S("Pill"), IsChecked = v == current, Margin = new Thickness(0, 2, 6, 2) };
                 if (tip != null) b.ToolTip = tip;
                 b.Click += (s, e) => { pick(vv); BuildPage(); };
                 chips.Children.Add(b);
@@ -480,11 +480,11 @@ namespace HallowGear
                 var key = d.Key; bool on = c.AlertsOn(d), open = openDevices.Contains(key); string all; S.DeviceGame.TryGetValue(key, out all);
                 var row = new DockPanel { Margin = new Thickness(0, 8, 0, 2) };
                 var btns = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(btns, Dock.Right);
-                var al = new ToggleButton { Content = on ? "Alerts on" : "Alerts off", Style = Ui.S("Pill"), IsChecked = on, Margin = new Thickness(0, 0, 6, 0), ToolTip = "This device's battery alerts" };
+                var al = new SwitchToggle { Content = on ? "Alerts on" : "Alerts off", Style = Ui.S("Pill"), IsChecked = on, Margin = new Thickness(0, 0, 6, 0), ToolTip = "This device's battery alerts" };
                 al.Click += (s, e) => { c.SetBtAlerts(key, !on); BuildPage(); };
-                var more = new ToggleButton { Content = open ? "Per alert \u25B4" : "Per alert \u25BE", Style = Ui.S("Pill"), IsChecked = open || S.DeviceGame.Keys.Any(k => k.StartsWith(key + "|")), IsEnabled = on, ToolTip = "A game behaviour for each of its alerts" };
+                var more = new SwitchToggle { Content = open ? "Per alert \u25B4" : "Per alert \u25BE", Style = Ui.S("Pill"), IsChecked = open || S.DeviceGame.Keys.Any(k => k.StartsWith(key + "|")), IsEnabled = on, ToolTip = "A game behaviour for each of its alerts" };
                 more.Click += (s, e) => { if (open) openDevices.Remove(key); else openDevices.Add(key); BuildPage(); };
-                var tr = new ToggleButton { Content = "Tray icon", Style = Ui.S("Pill"), IsChecked = c.HasTrayIcon(key), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Its own icon in the taskbar's tray: a battery with its level" };
+                var tr = new SwitchToggle { Content = "Tray icon", Style = Ui.S("Pill"), IsChecked = c.HasTrayIcon(key), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Its own icon in the taskbar's tray: a battery with its level" };
                 tr.Click += (s, e) => { c.SetTrayIcon(key, !c.HasTrayIcon(key)); BuildPage(); };
                 btns.Children.Add(tr); btns.Children.Add(al); btns.Children.Add(more); row.Children.Add(btns);
                 var label = Icons.WithText(KindIcon(d), d.Name, 14, Ui.R(on ? "TextSoft" : "Faint")); label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(label);
@@ -521,9 +521,9 @@ namespace HallowGear
                 var key = d.Key; bool hidden = S.BtHidden.Contains(key), alertsOn = !S.BtNoAlerts.Contains(key);
                 var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 var btns = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(btns, Dock.Right);
-                var show = new ToggleButton { Content = hidden ? "Hidden" : "Shown", Style = Ui.S("Pill"), IsChecked = !hidden, Margin = new Thickness(0, 0, 6, 0), ToolTip = "Show this device's card (and its battery in Hallow Overlay)" };
+                var show = new SwitchToggle { Content = hidden ? "Hidden" : "Shown", Style = Ui.S("Pill"), IsChecked = !hidden, Margin = new Thickness(0, 0, 6, 0), ToolTip = "Show this device's card (and its battery in Hallow Overlay)" };
                 show.Click += (s, e) => { c.SetBtHidden(key, !hidden); BuildPage(); };
-                var al = new ToggleButton { Content = alertsOn ? "Alerts on" : "Alerts off", Style = Ui.S("Pill"), IsChecked = alertsOn && !hidden, IsEnabled = !hidden, ToolTip = "Low battery alerts for this device" };
+                var al = new SwitchToggle { Content = alertsOn ? "Alerts on" : "Alerts off", Style = Ui.S("Pill"), IsChecked = alertsOn && !hidden, IsEnabled = !hidden, ToolTip = "Low battery alerts for this device" };
                 al.Click += (s, e) => { c.SetBtAlerts(key, !alertsOn); BuildPage(); };
                 btns.Children.Add(show); btns.Children.Add(al); row.Children.Add(btns);
                 var label = Icons.WithText(KindIcon(d), d.Name + "  \u00B7  " + Fmt.Pct(d.Battery, "\u2013%") + (d.Connected ? "" : " (not connected)"), 14, Ui.R(hidden ? "Faint" : "TextSoft"));

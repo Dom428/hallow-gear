@@ -40,6 +40,9 @@ GOOD TO KNOW
 - Not supported: other brands' 2.4 GHz dongles (Razer, SteelSeries, Corsair...), the A50 Gen 4
   and the A50 X.
 
+WHAT'S NEW IN 1.7
+- Switches, tabs and option buttons work for screen readers and other accessibility tools (before, they only looked switched: nothing was saved).
+
 WHAT'S NEW IN 1.6
 - Time left: each card says how long the battery should last at the rate it has been
   dropping ("About 6 h left at this rate"), and "Full in ~40 min" while it charges. An

@@ -12,6 +12,10 @@ middle of a game, it still shows every paired device at once and remembers your 
 reads**: it can't change a single setting on your gear. Light and dark mode. Its notifications show **the device's own icon** - a
 mouse, a headset, earbuds, a controller - in red when the battery is low and in green when it's charging or full.
 
+## What's new in 1.7
+
+- **Switches, tabs and option buttons work for screen readers and other accessibility tools** (before, they only looked switched: nothing was saved).
+
 ## What's new in 1.6
 
 **How long it lasts, and a week of history.**
