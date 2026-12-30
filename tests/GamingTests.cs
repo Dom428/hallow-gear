@@ -149,12 +149,27 @@ namespace HallowGear.Tests
                     var all = new List<DependencyObject>(); Action<DependencyObject> walk = null;
                     walk = o => { all.Add(o); foreach (var ch in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) walk(ch); }; walk(card);
                     res["focusable"] = all.OfType<UIElement>().Count(u => u.Focusable); res["buttons"] = all.Count(o => o is System.Windows.Controls.Primitives.ButtonBase); res["elements"] = all.Count;
+                    // 1.8: the bar on the left of the window (made-up gear, never shown), laid out at the smallest window (760 x 520, less its title bar)
+                    bool on = Snap.On; Snap.On = true;
+                    try
+                    {
+                        var w = new MainWindow(new Controller(true, true)); w.Show("about"); Snap.Save(w, Path.Combine(Dir, "v18.png"), 760, 480);
+                        all.Clear(); walk((DependencyObject)w.Content); var rail = all.OfType<Rail>().Single(); var rb = all.OfType<RailButton>().OrderBy(b => b.TranslatePoint(new Point(0, 0), rail).Y).ToList();
+                        res["bar-icons"] = rb.Count == MainWindow.Pages.Length && MainWindow.Pages.All(q => rb.Any(b => b.Icon != null && q[1].Equals(b.Content) && q[1] == System.Windows.Automation.AutomationProperties.GetName(b)));
+                        var tops = rb.Select(b => b.TranslatePoint(new Point(0, 0), rail).Y).ToList();
+                        res["bar-fit"] = tops[0] >= 50 && Enumerable.Range(1, rb.Count - 1).All(i => tops[i] >= tops[i - 1] + rb[i - 1].ActualHeight) && tops.Last() + rb.Last().ActualHeight <= 480 && rb.All(b => b.ActualHeight >= 34);
+                        res["bar-one"] = string.Join(",", rb.Where(b => b.IsChecked == true).Select(b => (string)b.Content));
+                        rb.First(b => "Settings".Equals(b.Content)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); res["bar-click"] = string.Join(",", rb.Where(b => b.IsChecked == true).Select(b => (string)b.Content));
+                    }
+                    finally { Snap.On = on; }
                 }
                 catch (Exception e) { err = e.ToString(); }
             });
             th.SetApartmentState(ApartmentState.STA); th.Start();
             if (!th.Join(60000)) { Ok(false, "pop-up window test: timed out"); return; }
             if (err != null) { Ok(false, "pop-up window test: " + err); return; }
+            Ok((bool)res["bar-icons"], "bar: every page has its icon and its name"); Ok((bool)res["bar-fit"], "bar: all of them fit in the smallest window, none over another");
+            Ok("What it can read".Equals(res["bar-one"]) && "Settings".Equals(res["bar-click"]), "bar: only the open page is marked, and a click opens a page");
             int ex = (int)res["ex"], style = (int)res["style"];
             Ok((ex & 0x08000000) != 0 && (ex & 0x80) != 0 && (ex & 0x8) != 0, "pop-up: WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST (ex style 0x" + ex.ToString("X8") + ")");
             Ok((ex & 0x40000) == 0 && GearPopup.ExStyle == (0x08000000 | 0x80 | 0x8), "pop-up: no WS_EX_APPWINDOW (so no taskbar button)");

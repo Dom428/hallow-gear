@@ -21,14 +21,14 @@ using WF = System.Windows.Forms;
 [assembly: AssemblyTitle("Hallow Gear")]
 [assembly: AssemblyProduct("Hallow Gear")]
 [assembly: AssemblyDescription("Battery and charging of your Logitech gear and Bluetooth devices")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 namespace HallowGear
 {
     public static class Program
     {
-        public const string Version = "1.7";
+        public const string Version = "1.8";
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
 
         [STAThread]
@@ -150,7 +150,7 @@ namespace HallowGear
             // 1.6: the mouse has its own "low at" (30%) and its own tray icon; the headset keeps the general level
             c.S.DeviceLow["mouse:pro x superlight 2"] = 30; c.S.TrayDevices.Add("mouse:pro x superlight 2"); c.S.TrayDevices.Add("headset:astro a50");
             foreach (var page in MainWindow.Pages.Select(p => p[0])) { w.Show(page); Snap.Save(w, F(page), 940, 0); }
-            // 1.4: the narrowest window (MinWidth): tabs, cards and settings rows must still fit
+            // 1.4: the narrowest window (MinWidth): cards and settings rows must still fit
             foreach (var page in new[] { "devices", "settings" }) { w.Show(page); Snap.Save(w, F(page + "-narrow"), w.MinWidth, 0); }
             Toasts.SavePng(PopupSample(), F("popup"), 2);
             // 1.5: the Bluetooth LE controller reports Battery Level Status (0x2BED): charging on its cable at 45%
@@ -230,7 +230,7 @@ namespace HallowGear
             var sp = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
             foreach (var light in new[] { false, true })
             {
-                var g = new System.Windows.Controls.StackPanel { Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(light ? "#F6F4FA" : "#14101B")), Margin = new Thickness(0) };
+                var g = new System.Windows.Controls.StackPanel { Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(light ? "#F5F6F8" : "#0F1114")), Margin = new Thickness(0) };
                 foreach (var k in DeviceIcons.Kinds)
                 {
                     var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(12, 6, 12, 6) };

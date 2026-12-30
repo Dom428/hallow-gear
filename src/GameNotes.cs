@@ -346,21 +346,20 @@ namespace HallowGear
         {
             // 1.4 (the modern Hallow look): a calm card - no colour stripe (the device icon carries the state), rounded, one thin edge so
             // it reads on any wallpaper or game; the device icon in its own soft tile, the action as the one accent
-            var card = new Border { Width = 360, Background = Ui.R("Panel"), BorderBrush = Ui.R("LineDim"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Focusable = false, Cursor = Cursors.Arrow };
+            var card = new Border { Width = 360, Background = Ui.R("Panel"), BorderBrush = Ui.R("LineDim"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Focusable = false, Cursor = Cursors.Arrow };
             var sp = new StackPanel { Margin = new Thickness(16, 12, 12, 14) };
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
             var x = new TextBlock { Text = "\u2715", Foreground = Ui.R("Muted"), FontSize = 12, Padding = new Thickness(6, 0, 2, 4), ToolTip = "Dismiss", Cursor = Cursors.Hand, Focusable = false };
             if (dismiss != null) x.MouseLeftButtonUp += (s, e) => { e.Handled = true; dismiss(); };
             DockPanel.SetDock(x, Dock.Right); head.Children.Add(x);
             try { head.Children.Add(new Image { Source = Ui.AppIcon(), Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }); } catch { }
-            head.Children.Add(new TextBlock { Text = "HALLOW", FontSize = 11.5, FontWeight = FontWeights.Bold, Foreground = Ui.R("AccentBrush"), FontFamily = Ui.Head, VerticalAlignment = VerticalAlignment.Center });
-            head.Children.Add(new TextBlock { Text = " GEAR", FontSize = 11.5, FontWeight = FontWeights.Light, Foreground = Ui.R("TextSoft"), FontFamily = Ui.Head, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = "Hallow Gear", FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.R("TextSoft"), VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(head);
             var row = new DockPanel();
             if (kind != null)
             {
                 var icon = DeviceIcons.Element(kind, state ?? "normal", 34, Program.Light, Program.AccentHex); icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
-                var tile = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(10), Background = Ui.R("PanelHi"), Child = icon, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Top, Focusable = false };
+                var tile = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(12), Background = Ui.R("PanelHi"), Child = icon, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Top, Focusable = false };
                 DockPanel.SetDock(tile, Dock.Left); row.Children.Add(tile);
             }
             var txt = new StackPanel();
@@ -381,7 +380,7 @@ namespace HallowGear
             var sp = new StackPanel { Margin = new Thickness(36, 18, 36, 22) };
             sp.Children.Add(new TextBlock { Text = n.ToString(), FontSize = 96, FontWeight = FontWeights.Bold, Foreground = Ui.R("AccentBrush"), HorizontalAlignment = HorizontalAlignment.Center, FontFamily = Ui.Head });
             sp.Children.Add(new TextBlock { Text = label, FontSize = 13, Foreground = Ui.R("TextSoft"), HorizontalAlignment = HorizontalAlignment.Center });
-            return new Border { Background = Ui.R("Panel"), BorderBrush = Ui.R("LineDim"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Child = sp, Focusable = false };
+            return new Border { Background = Ui.R("Panel"), BorderBrush = Ui.R("LineDim"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Child = sp, Focusable = false };
         }
     }
 

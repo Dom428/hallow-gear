@@ -48,8 +48,8 @@ namespace HallowGear
         {
             Func<string, Color> C = h => (Color)ColorConverter.ConvertFromString(h);
             string acc; try { acc = light ? Look.DarkAccent(accentHex) : Ui.Readable(accentHex); } catch { acc = light ? "#B85410" : Accent.Default; }
-            return light ? new Palette { Accent = C(acc), Red = C("#C2333F"), Green = C("#1B7A44"), Neutral = C("#6B6478"), OnBadge = C("#FFFFFF") }
-                         : new Palette { Accent = C(acc), Red = C("#E05A64"), Green = C("#6ED28C"), Neutral = C("#9790A8"), OnBadge = C("#14101B") };
+            return light ? new Palette { Accent = C(acc), Red = C("#C2333F"), Green = C("#1B7A44"), Neutral = C("#5F6570"), OnBadge = C("#FFFFFF") }
+                         : new Palette { Accent = C(acc), Red = C("#E05A64"), Green = C("#6ED28C"), Neutral = C("#969BA2"), OnBadge = C("#141619") };
         }
         public static Color Colour(string state, Palette p)
         {

@@ -40,6 +40,10 @@ GOOD TO KNOW
 - Not supported: other brands' 2.4 GHz dongles (Razer, SteelSeries, Corsair...), the A50 Gen 4
   and the A50 X.
 
+WHAT'S NEW IN 1.8
+- A new look: neutral black or clean white, rounder corners, the pages as icons in a slim
+  bar on the left (hover for the name).
+
 WHAT'S NEW IN 1.7
 - Switches, tabs and option buttons work for screen readers and other accessibility tools (before, they only looked switched: nothing was saved).
 
@@ -53,7 +57,7 @@ WHAT'S NEW IN 1.6
   device (still once per discharge, still quiet during games).
 - Optional tray icon per device: its level as a number over a small battery, next to the
   clock (Settings > Per device > Tray icon).
-- Keys: F5 refresh, Ctrl+1/2/3 tabs, H histories, Esc closes them.
+- Keys: F5 refresh, Ctrl+1/2/3 pages, H histories, Esc closes them.
 
 WHAT'S NEW IN 1.5
 - Charging state for some Bluetooth devices: a Bluetooth LE device that reports Battery Level

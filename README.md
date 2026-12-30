@@ -12,6 +12,11 @@ middle of a game, it still shows every paired device at once and remembers your 
 reads**: it can't change a single setting on your gear. Light and dark mode. Its notifications show **the device's own icon** - a
 mouse, a headset, earbuds, a controller - in red when the battery is low and in green when it's charging or full.
 
+## What's new in 1.8
+
+- **A new look**: neutral black or clean white, rounder corners, the pages as icons in a slim bar on the left (hover for the name).
+  Settings is at the bottom of the bar, and an update is offered at the bottom right.
+
 ## What's new in 1.7
 
 - **Switches, tabs and option buttons work for screen readers and other accessibility tools** (before, they only looked switched: nothing was saved).
@@ -34,7 +39,7 @@ mouse, a headset, earbuds, a controller - in red when the battery is low and in 
 - **A tray icon per device (optional).** Settings > Per device > **Tray icon** gives a device its own icon next to the clock: its
   level as a number over a small battery, green / amber / red by its own low level, grey when it's away; the tooltip has the time
   left. Click it to open Gear on that device; right-click to hide it. The main Hallow Gear icon stays as it was.
-- **Keys:** F5 reads every device now, Ctrl+1 / 2 / 3 switch tabs, H opens or closes every device's history, Esc closes them.
+- **Keys:** F5 reads every device now, Ctrl+1 / 2 / 3 switch pages, H opens or closes every device's history, Esc closes them.
 - For Hallow Remote / Hub, status.json **only gains fields**: per device `lowAt`, `veryLowAt`, `ownLowAt`, `timeLeftMinutes`,
   `fullInMinutes`, `estimate` (the text) and `trayIcon`; at the top `historyDays` (7). Nothing renamed or removed; the top-level
   `lowAt` is still the general level and `low` now lists each device by its own level.

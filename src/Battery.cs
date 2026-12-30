@@ -187,7 +187,7 @@ namespace HallowGear
                 case "amber": return lightBar ? System.Drawing.Color.FromArgb(0xB0, 0x76, 0x00) : System.Drawing.Color.FromArgb(0xF5, 0xC2, 0x4C);
                 case "green": return lightBar ? System.Drawing.Color.FromArgb(0x1E, 0x8E, 0x4A) : System.Drawing.Color.FromArgb(0x6E, 0xD8, 0x8E);
             }
-            return lightBar ? System.Drawing.Color.FromArgb(0x80, 0x80, 0x88) : System.Drawing.Color.FromArgb(0x9A, 0x96, 0xA6);
+            return lightBar ? System.Drawing.Color.FromArgb(0x82, 0x84, 0x86) : System.Drawing.Color.FromArgb(0x9A, 0x9D, 0xA2);
         }
         // the glyph at a size (16 at 100%, 20 / 24 / 32 at higher scales): the number on top, a small battery below filled to the level
         // (Draw / ToIcon / Free run only for a real tray; tests and --snap only draw bitmaps)
@@ -197,7 +197,7 @@ namespace HallowGear
             using (var g = Graphics.FromImage(bmp))
             {
                 g.Clear(System.Drawing.Color.Transparent); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                var fg = lightBar ? System.Drawing.Color.FromArgb(0x1C, 0x1A, 0x22) : System.Drawing.Color.FromArgb(0xF4, 0xF2, 0xF8);
+                var fg = lightBar ? System.Drawing.Color.FromArgb(0x1C, 0x1E, 0x20) : System.Drawing.Color.FromArgb(0xF4, 0xF2, 0xF8);
                 if (s.Dim) fg = System.Drawing.Color.FromArgb(150, fg);
                 var col = ColorOf(s.Color, lightBar);
                 // the battery: the bottom third, a nub on the right

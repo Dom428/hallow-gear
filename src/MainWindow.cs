@@ -16,7 +16,7 @@ namespace HallowGear
     {
         readonly Controller c;
         string page = "devices";
-        readonly Dictionary<string, ToggleButton> nav = new Dictionary<string, ToggleButton>();
+        readonly Dictionary<string, RailButton> nav = new Dictionary<string, RailButton>();
         Border content; TextBlock sayText; Button updateBtn; DispatcherTimer sayTimer, clock;
         public bool Exiting;
         public static readonly string[][] Pages = { new[] { "devices", "Your gear", "battery-three-quarters" }, new[] { "settings", "Settings", "gear" }, new[] { "about", "What it can read", "circle-info" } };
@@ -38,7 +38,7 @@ namespace HallowGear
             c.Changed += changed;
             clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) }; clock.Tick += (s, e) => { if (page == "devices") BuildPage(); }; if (!Snap.On) clock.Start();
             Closed += (s, e) => { c.Changed -= changed; clock.Stop(); c.MainClosed(); };
-            // 1.6: keys - F5 refresh, Ctrl+1 / 2 / 3 the tabs, H the history of every device (again: closed), Esc closes the histories
+            // 1.6: keys - F5 refresh, Ctrl+1 / 2 / 3 the pages, H the history of every device (again: closed), Esc closes the histories
             PreviewKeyDown += (s, e) =>
             {
                 var mods = System.Windows.Input.Keyboard.Modifiers; bool ctrl = mods == System.Windows.Input.ModifierKeys.Control;
@@ -55,31 +55,28 @@ namespace HallowGear
         public void Rebuild()
         {
             Ui.Restyle(this);
-            // 1.4 (the modern Hallow look): the name and text tabs on top, the update button on the right, a slim status bar below
+            // 1.8 (the Graphite look): the pages as icons in a slim bar on the left (Rail.cs) with Settings at its bottom, the open page beside
+            // it, and a slim status line below with an update (when there is one) on the right
             var root = new DockPanel();
-            var top = new DockPanel { Height = 56, Margin = new Thickness(20, 0, 16, 0) };
-            var brand = Ui.Header("GEAR", 16); brand.VerticalAlignment = VerticalAlignment.Center; brand.Margin = new Thickness(0, 0, 20, 0);
-            DockPanel.SetDock(brand, Dock.Left); top.Children.Add(brand);
-            updateBtn = Ui.Btn("Update", () => c.InstallUpdate(), true); updateBtn.Visibility = c.PendingUpdate == null ? Visibility.Collapsed : Visibility.Visible; updateBtn.Margin = new Thickness(12, 0, 0, 0); updateBtn.VerticalAlignment = VerticalAlignment.Center;
-            if (c.PendingUpdate != null) updateBtn.Content = "Update to v" + Updater.Show(c.PendingUpdate.Version);
-            DockPanel.SetDock(updateBtn, Dock.Right); top.Children.Add(updateBtn);
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+            ImageSource logo = null; try { logo = Ui.AppIcon(); } catch { }
+            var rail = new Rail(logo, "Hallow Gear"); DockPanel.SetDock(rail, Dock.Left); root.Children.Add(rail);
             nav.Clear();
-            foreach (var p in Pages)
+            for (int i = 0; i < Pages.Length; i++)
             {
-                var id = p[0];
-                var b = new SwitchToggle { Style = Ui.S("Tab"), Content = p[1] };
+                var p = Pages[i]; var id = p[0]; var b = new RailButton(p[1], p[2], p[1] + " (Ctrl+" + (i + 1) + ")");
                 b.Click += (s, e) => Show(id);
-                tabs.Children.Add(b); nav[id] = b;
+                if (id == "settings") rail.End.Children.Add(b); else rail.Pages.Children.Add(b);
+                nav[id] = b;
             }
-            top.Children.Add(tabs);
-            var topWrap = new Border { Child = top, BorderBrush = Ui.R("LineDim"), BorderThickness = new Thickness(0, 0, 0, 1) };
-            DockPanel.SetDock(topWrap, Dock.Top); root.Children.Add(topWrap);
 
-            var bar = new DockPanel { Background = Ui.R("Side"), Height = 28 };
+            var bar = new DockPanel { Height = 34 };
+            updateBtn = Ui.Btn("Update", () => c.InstallUpdate(), true); updateBtn.Visibility = c.PendingUpdate == null ? Visibility.Collapsed : Visibility.Visible; updateBtn.Margin = new Thickness(0, 0, 14, 0);
+            updateBtn.MinHeight = 0; updateBtn.Height = 26; updateBtn.Padding = new Thickness(12, 0, 12, 0); updateBtn.VerticalAlignment = VerticalAlignment.Center;
+            if (c.PendingUpdate != null) updateBtn.Content = "Update to v" + Updater.Show(c.PendingUpdate.Version);
+            DockPanel.SetDock(updateBtn, Dock.Right); bar.Children.Add(updateBtn);
             var ver = Ui.Muted("v" + Program.Version + " \u00B7 reads only", 11, 0); ver.VerticalAlignment = VerticalAlignment.Center; ver.Margin = new Thickness(12, 0, 16, 0);
             DockPanel.SetDock(ver, Dock.Right); bar.Children.Add(ver);
-            sayText = new TextBlock { FontSize = 11.5, Foreground = Ui.R("TextSoft"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            sayText = new TextBlock { FontSize = 11.5, Foreground = Ui.R("TextSoft"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             bar.Children.Add(sayText);
             DockPanel.SetDock(bar, Dock.Bottom); root.Children.Add(bar);
             content = new Border(); root.Children.Add(content);
@@ -133,7 +130,7 @@ namespace HallowGear
             if (c.Game != null && c.Router.Held.Count > 0)
             {
                 var held = string.Join(" \u00B7 ", c.Router.Held.Select(a => a.Title));
-                var banner = new Border { Background = Ui.R("AmberBg"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12),
+                var banner = new Border { Background = Ui.R("AmberBg"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12),
                     Child = Icons.WithText("bell-slash", "Held for after the game: " + held + (c.Router.OverlayLine != null ? "  (shown as a quiet line in Hallow Overlay)" : ""), 13, Ui.R("Amber")) };
                 ((TextBlock)((StackPanel)banner.Child).Children[1]).Foreground = Ui.R("Text"); ((TextBlock)((StackPanel)banner.Child).Children[1]).TextWrapping = TextWrapping.Wrap;
                 sp.Children.Add(banner);
@@ -187,7 +184,7 @@ namespace HallowGear
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
             g.ColumnDefinitions.Add(new ColumnDefinition());
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
-            var ic = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(10), Background = Ui.R("PanelHi"), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left,
+            var ic = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(12), Background = Ui.R("PanelHi"), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left,
                 Child = CardIcon(d) };
             ((FrameworkElement)ic.Child).HorizontalAlignment = HorizontalAlignment.Center; ((FrameworkElement)ic.Child).VerticalAlignment = VerticalAlignment.Center;
             g.Children.Add(ic);
@@ -206,7 +203,7 @@ namespace HallowGear
                 if (!d.Connected || d.Asleep || d.LastKnown) pct.Foreground = Ui.R("Muted");
                 if (d.Estimated) pct.ToolTip = "Estimated from the battery's voltage or level";
                 DockPanel.SetDock(pct, Dock.Right); row.Children.Add(pct);
-                var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.R("PanelHi"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+                var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.R("TileBg"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
                 var fillGrid = new Grid(); int v = d.Battery ?? 0;
                 fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, v), GridUnitType.Star) });
                 fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, 100 - v), GridUnitType.Star) });
@@ -292,7 +289,7 @@ namespace HallowGear
             };
             item("Lilac", "On battery"); item("Green", "Charging");
             if (c.AlertsOn(d)) item("Amber", "Low at " + Fmt.Pct(c.S.LowAt(key)));
-            legend.Children.Add(new TextBlock { Text = "Gaps: Hallow Gear wasn't running, or the device was away", FontSize = 11, Foreground = Ui.R("Faint"), VerticalAlignment = VerticalAlignment.Center });
+            legend.Children.Add(new TextBlock { Text = "Gaps: Hallow Gear wasn't running, or the device was away", FontSize = 11, Foreground = Ui.R("Muted"), VerticalAlignment = VerticalAlignment.Center });
             sp.Children.Add(legend);
             return sp;
         }
@@ -381,7 +378,7 @@ namespace HallowGear
             btns.Children.Add(Ui.Ghost("Check for updates", () => c.CheckForUpdate(true)));
             btns.Children.Add(Ui.Ghost("Open data folder", () => { try { System.IO.Directory.CreateDirectory(GearSettings.Dir); System.Diagnostics.Process.Start("explorer.exe", "\"" + GearSettings.Dir + "\""); } catch { } }));
             sp.Children.Add(btns);
-            sp.Children.Add(Ui.Muted("Keys: F5 reads every device now \u00B7 Ctrl+1 / 2 / 3 switch tabs \u00B7 H opens every device's history \u00B7 Esc closes them.", 11.5, 0));
+            sp.Children.Add(Ui.Muted("Keys: F5 reads every device now \u00B7 Ctrl+1 / 2 / 3 switch pages \u00B7 H opens every device's history \u00B7 Esc closes them.", 11.5, 0));
             return sp;
         }
 
@@ -487,7 +484,7 @@ namespace HallowGear
                 var tr = new SwitchToggle { Content = "Tray icon", Style = Ui.S("Pill"), IsChecked = c.HasTrayIcon(key), Margin = new Thickness(0, 0, 6, 0), ToolTip = "Its own icon in the taskbar's tray: a battery with its level" };
                 tr.Click += (s, e) => { c.SetTrayIcon(key, !c.HasTrayIcon(key)); BuildPage(); };
                 btns.Children.Add(tr); btns.Children.Add(al); btns.Children.Add(more); row.Children.Add(btns);
-                var label = Icons.WithText(KindIcon(d), d.Name, 14, Ui.R(on ? "TextSoft" : "Faint")); label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(label);
+                var label = Icons.WithText(KindIcon(d), d.Name, 14, Ui.R(on ? "TextSoft" : "Muted")); label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(label);
                 items.Add(row);
                 if (!on) continue;
                 // 1.6: its own "low at" (default = the general level above)
@@ -526,7 +523,7 @@ namespace HallowGear
                 var al = new SwitchToggle { Content = alertsOn ? "Alerts on" : "Alerts off", Style = Ui.S("Pill"), IsChecked = alertsOn && !hidden, IsEnabled = !hidden, ToolTip = "Low battery alerts for this device" };
                 al.Click += (s, e) => { c.SetBtAlerts(key, !alertsOn); BuildPage(); };
                 btns.Children.Add(show); btns.Children.Add(al); row.Children.Add(btns);
-                var label = Icons.WithText(KindIcon(d), d.Name + "  \u00B7  " + Fmt.Pct(d.Battery, "\u2013%") + (d.Connected ? "" : " (not connected)"), 14, Ui.R(hidden ? "Faint" : "TextSoft"));
+                var label = Icons.WithText(KindIcon(d), d.Name + "  \u00B7  " + Fmt.Pct(d.Battery, "\u2013%") + (d.Connected ? "" : " (not connected)"), 14, Ui.R(hidden ? "Muted" : "TextSoft"));
                 label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(label);
                 items.Add(row);
             }
